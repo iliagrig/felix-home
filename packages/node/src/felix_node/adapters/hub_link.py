@@ -256,6 +256,7 @@ class HubLink:
     async def _use(self, connection: ClientConnection) -> None:
         """Until the connection closes."""
         self._abandoned = False
+        reporting: asyncio.Task[None] | None = None
         async with connection:
             try:
                 await connection.send(self._hello.model_dump_json())
@@ -263,8 +264,7 @@ class HubLink:
                 _say(f"felix-node: connected to {self._url} as {self._hello.node}")
                 self.tried.set()
                 if self._devices is not None:
-                    devices = await self._devices.devices()
-                    await connection.send(Devices(devices=tuple(devices)).model_dump_json())
+                    reporting = asyncio.create_task(self._report(connection, self._devices))
                 async for frame in connection:
                     self._route(frame, connection)
             except _BrokenProtocolError as error:
@@ -275,6 +275,8 @@ class HubLink:
             finally:
                 self._connection = None
                 self._end_announcement()  # the speaker plays what came
+                if reporting:
+                    reporting.cancel()
         why = _closed(connection)
         if self._replies:
             self._replies.put_nowait(_Lost(why))
@@ -305,6 +307,13 @@ class HubLink:
                 raise _BrokenProtocolError(f"{_named(reply)} outside a turn")
             case _:
                 self._replies.put_nowait(reply)
+
+    @staticmethod
+    async def _report(connection: ClientConnection, devices: DeviceDriver) -> None:
+        """A driver may ask its vendor's cloud first; turns go on meanwhile."""
+        found = await devices.devices()
+        with suppress(ConnectionClosed):
+            await connection.send(Devices(devices=tuple(found)).model_dump_json())
 
     async def _set(self, connection: ClientConnection, asked: SetDevice) -> None:
         """Answers with `device_set` once the device reports the state, or failed to."""

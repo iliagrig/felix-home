@@ -174,13 +174,16 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class Driver:
-    """Reaches `LAMP`, unless `unreachable`; notes what it set."""
+    """Reaches `LAMP`, unless `unreachable`, and lists it once `listed`; notes what it set."""
 
     def __init__(self, *, unreachable: bool = False) -> None:
         self.unreachable = unreachable
+        self.listed = asyncio.Event()
+        self.listed.set()
         self.sets: list[tuple[str, DeviceState]] = []
 
     async def devices(self) -> list[Device]:
+        await self.listed.wait()
         return [LAMP]
 
     async def set(self, device: str, state: DeviceState) -> None:
@@ -360,6 +363,20 @@ def test_a_node_reports_its_devices_on_each_connection() -> None:
 
     run(connect_twice)
     assert hub.got == [Devices(devices=(LAMP,))] * 2
+
+
+def test_turns_go_on_while_the_drivers_list_their_devices() -> None:
+    hub, driver = Hub(), Driver()
+    driver.listed.clear()
+
+    async def talk() -> Ended:
+        async with hub.serving() as port, linked(port, devices=driver) as link:
+            ended = await link.turn(phrase(AUDIO), Speaker())
+            driver.listed.set()
+            await until(lambda: Devices(devices=(LAMP,)) in hub.got)
+            return ended
+
+    assert run(talk) == Ended(Outcome.ANSWERED)
 
 
 @pytest.mark.parametrize(
