@@ -49,6 +49,7 @@ async def time_in(where: Place) -> TimeIn:
         "какая сегодня дата",
         "какой день недели будет 1 мая",
         "какой день недели был вчера",
+        "какой день недели в Рождество",  # «31 декабря» is near «сколько дней до Рождества»
     ]
 )
 async def date(which: Day, ctx: Context) -> WeekdayOf:
