@@ -24,10 +24,19 @@ class DeviceLink(Protocol):
         ...
 
 
+class DeviceStore(Protocol):
+    """Keeps each owner's devices across restarts: with its node away, they're still known."""
+
+    def load(self) -> Mapping[str, Sequence[Device]]: ...
+
+    def save(self, owners: Mapping[str, Sequence[Device]]) -> None: ...
+
+
 class Registry:
     """Every device reported, by whoever reaches it; and each node's room."""
 
-    def __init__(self) -> None:
+    def __init__(self, store: DeviceStore | None = None) -> None:
+        self._store = store
         self._devices: dict[str, Device] = {}
         self._owners: dict[str, str] = {}
         """Of each device, by its id."""
@@ -35,6 +44,8 @@ class Registry:
         """Of the owners connected."""
         self._rooms: dict[str, str] = {}
         """Of the nodes that have one."""
+        for owner, devices in (store.load() if store else {}).items():
+            self._add(owner, devices)
 
     @property
     def devices(self) -> list[Device]:
@@ -44,12 +55,32 @@ class Registry:
         """`owner`'s devices from now on, in place of those it reported before."""
         for gone in [device for device, by in self._owners.items() if by == owner]:
             del self._devices[gone], self._owners[gone]
+        self._add(owner, devices)
+        self._links[owner] = link
+        self._save()
+
+    def gone(self, owner: str, link: DeviceLink) -> None:
+        """`owner` can't be reached through `link` any more; its devices stay known."""
+        if self._links.get(owner) is link:
+            del self._links[owner]
+
+    def _add(self, owner: str, devices: Sequence[Device]) -> None:
         for device in devices:
             if (other := self._owners.get(device.id)) not in {None, owner}:
                 log.warning("%s reaches %s too; %s no longer does", owner, device.id, other)
             self._devices[device.id] = device
             self._owners[device.id] = owner
-        self._links[owner] = link
+
+    def _save(self) -> None:
+        if self._store is None:
+            return
+        owners: dict[str, list[Device]] = {}
+        for device, owner in self._owners.items():
+            owners.setdefault(owner, []).append(self._devices[device])
+        try:
+            self._store.save(owners)
+        except Exception:
+            log.exception("can't keep the devices: after a restart, a node away has none")
 
     def place(self, node: str, room: str | None) -> None:
         """`node`'s room: «выключи свет» said there means that room."""

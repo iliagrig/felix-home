@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from felix_hub.adapters.cli import chat
 from felix_hub.adapters.dates import Dates
+from felix_hub.adapters.device_file import DEVICES, DeviceFile
 from felix_hub.adapters.device_targets import DeviceTargets, OnOffWords
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
@@ -208,12 +209,12 @@ def _check(plugins: Sequence[Plugin], config: Config) -> None:
 async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     stt = start_speech_to_text(plugins, config)
     tts = start_text_to_speech(plugins, config)
-    home = Registry()
+    home = Registry(DeviceFile(directory() / DEVICES))
     assistant, jobs = await build_assistant(plugins, config, JobFile(directory() / JOBS), home)
     _warn(config)
     await drive(plugins, config, home)
     access = Access(StateFiles(directory()))
-    server = NodeServer(Voice(assistant, stt, tts), access)
+    server = NodeServer(Voice(assistant, stt, tts), access, home)
     try:
         async with server.serving(*address(config.hub.listen)) as url:
             local = _offer_locally(HubKey(url=_here(url), token=access.local_token))

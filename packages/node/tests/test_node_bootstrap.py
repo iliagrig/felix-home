@@ -18,6 +18,9 @@ from felix_node.application.waking import Waker
 from felix_protocol import Capability, Hello
 from felix_runtime.state import HubKey, read_key, write_key
 from felix_sdk import (
+    Device,
+    DeviceDriver,
+    DeviceState,
     Plugin,
     SpeechToText,
     Transcript,
@@ -81,6 +84,26 @@ def gladia() -> Plugin:
     return plugin
 
 
+class Lamps:
+    async def devices(self) -> list[Device]:
+        return []
+
+    async def set(self, device: str, state: DeviceState) -> None:
+        raise NotImplementedError
+
+
+def lamps(fails: Exception | None = None) -> Plugin:
+    plugin = Plugin("lamps")
+
+    @plugin.provider
+    def driver() -> DeviceDriver:
+        if fails:
+            raise fails
+        return Lamps()
+
+    return plugin
+
+
 class Link:
     """Stands in for the link to the hub: notes what it was given, and how it ends."""
 
@@ -90,6 +113,7 @@ class Link:
         self.hello: Hello | None = None
         self.joined = False
         self.speaker: object = None
+        self.devices: object = None
         self.tried = asyncio.Event()
 
     def __call__(
@@ -99,8 +123,10 @@ class Link:
         *,
         joined: bool = False,
         speaker: object = None,
+        devices: object = None,
     ) -> Link:
         self.find, self.hello, self.joined, self.speaker = find, hello, joined, speaker
+        self.devices = devices
         return self
 
     online = True
@@ -181,9 +207,46 @@ def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
     write_key(state / "local-hub.json", local)
     assert link.find() == local
     assert not link.joined
-    assert link.hello == Hello(node="kitchen", capabilities=frozenset(Capability))
+    assert link.hello == Hello(node="kitchen", capabilities=bootstrap.AUDIO)
     assert listener.ends_on_pause
     assert capsys.readouterr().err == ""
+
+
+def test_a_node_with_drivers_tells_the_hub_its_devices_and_room(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "felix").mkdir()
+    (home / "felix" / "node.toml").write_text(
+        '[node]\nname = "kitchen"\nroom = "Кухня"\n[plugins.lamps]\n', "utf-8"
+    )
+    code, link, _ = started(monkeypatch, silero(), gladia(), livekit(), lamps())
+    assert code == 0
+    assert link.hello == Hello(
+        node="kitchen", capabilities=bootstrap.AUDIO | {Capability.DEVICES}, room="Кухня"
+    )
+    assert link.devices
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.usefixtures("home")
+def test_drivers_run_only_where_the_config_names_them(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, link, _ = started(monkeypatch, silero(), gladia(), livekit(), lamps())
+    assert link.hello
+    assert (link.hello.capabilities, link.hello.room, link.devices) == (bootstrap.AUDIO, None, None)
+
+
+def test_a_driver_that_cant_start_is_off_with_a_warning(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "felix").mkdir()
+    (home / "felix" / "node.toml").write_text("[plugins.lamps]\n", "utf-8")
+    _, link, _ = started(
+        monkeypatch, silero(), gladia(), livekit(), lamps(fails=RuntimeError("no LAN"))
+    )
+    assert link.devices is None
+    assert capsys.readouterr().err == (
+        "felix-node: warning: lamps is off: device driver lamps failed to start: no LAN\n"
+    )
 
 
 @pytest.mark.usefixtures("home")
@@ -296,7 +359,7 @@ def test_joining_keeps_the_hub_and_the_token_it_gave(
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: [silero()])
     url = "wss://felix.example.com"
     assert bootstrap.main(["join", url, "7KQ2-M9XD"]) == 0
-    assert asked == [(url, "7KQ2-M9XD", Hello(node="kitchen", capabilities=frozenset(Capability)))]
+    assert asked == [(url, "7KQ2-M9XD", Hello(node="kitchen", capabilities=bootstrap.AUDIO))]
     assert read_key(state / "joined-hub.json") == HubKey(url=url, token="kitchen's")
     assert (state / "joined-hub.json").stat().st_mode & 0o777 == 0o600
     assert capsys.readouterr() == (f"felix-node: joined {url} as kitchen\n", "")

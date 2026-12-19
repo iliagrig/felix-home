@@ -1,4 +1,5 @@
-"""A hub and a node in one process: a phrase into the node's mic, the answer out of its speaker."""
+"""A hub and a node in one process: a phrase into the node's mic, the answer out of its speaker;
+the devices the node's drivers reach."""
 
 import asyncio
 import io
@@ -13,16 +14,18 @@ import pytest
 from felix_hub.adapters.node_server import NodeServer
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import Access
+from felix_hub.application.home import Registry
 from felix_hub.application.voice import Voice
 from felix_hub.bootstrap import build_assistant, read_config
 from felix_node.adapters.console import talk
 from felix_node.adapters.hub_link import HubLink, join
 from felix_node.application.listening import Listener
 from felix_node.application.waking import Waker
-from felix_protocol import Capability, Hello
+from felix_protocol import Actor, Capability, Hello
+from felix_runtime.devices import Drivers
 from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 from felix_runtime.state import HubKey, directory
-from felix_sdk import Transcript, WakeWord, Woke
+from felix_sdk import Device, DeviceKind, DeviceState, Transcript, WakeWord, Woke
 
 SAID = b"\x01\x00" * 1600
 
@@ -30,13 +33,14 @@ SAID = b"\x01\x00" * 1600
 class Ears:
     """Hears the time asked for in any audio, and remembers it."""
 
-    def __init__(self, heard: str = "what's the time now") -> None:
+    def __init__(self, heard: str = "what's the time now", language: str = "en") -> None:
         self.heard = heard
+        self.language = language
         self.audio = b""
 
     async def transcribe(self, audio: AsyncIterable[bytes], among: Collection[str]) -> Transcript:  # noqa: ARG002 - the port's signature
         self.audio = b"".join([chunk async for chunk in audio])
-        return Transcript(self.heard, "en")
+        return Transcript(self.heard, self.language)
 
 
 class Mouth:
@@ -188,3 +192,54 @@ def test_the_wake_word_starts_a_turn_and_the_name_doesnt_reach_the_assistant(
     assert "woke: 0.60\n" in out
     assert "kitchen > what's the time now\n" in out
     assert f"kitchen < {answer.decode()}" in out
+
+
+class Lamps:
+    """A driver on the node: the kitchen's light and the living room's."""
+
+    def __init__(self) -> None:
+        self.sets: list[tuple[str, DeviceState]] = []
+
+    async def devices(self) -> list[Device]:
+        return [
+            Device(id="1", name="Свет", room="Кухня", kind=DeviceKind.LIGHT),
+            Device(id="2", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT),
+        ]
+
+    async def set(self, device: str, state: DeviceState) -> None:
+        self.sets.append((device, state))
+
+
+def test_a_node_switches_the_lights_its_drivers_reach_in_its_room(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n\n"))
+    plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
+    lamps, speaker = Lamps(), Speaker()
+
+    async def hub_and_node() -> str:
+        home = Registry()
+        assistant, _ = await build_assistant(plugins, read_config(plugins, None), home=home)
+        access = Access(StateFiles(directory()))
+        voice = Voice(assistant, Ears("выключи свет", "ru"), Mouth())
+        server = NodeServer(voice, access, home)
+        async with server.serving("127.0.0.1", 0) as url:
+            hello = Hello(node="kitchen", capabilities=frozenset(Capability), room="Кухня")
+            key = HubKey(url=url, token=access.local_token)
+            link = HubLink(lambda: key, hello, devices=Drivers({"lamps": lamps}))
+            linking = asyncio.create_task(link.run())
+            await link.tried.wait()
+            await talk(link, Listener(None, pause=0.5), speaker, Recording)
+            linking.cancel()
+            while server.connected:  # noqa: ASYNC110 - the server has no event for it
+                await asyncio.sleep(0.01)
+            later = await assistant.answer("включи люстру", actor=Actor(node="kitchen"))
+            return await later.text()
+
+    later = asyncio.run(asyncio.wait_for(hub_and_node(), timeout=60))
+    assert lamps.sets == [("1", DeviceState(on=False))]
+    assert speaker.played
+    assert "kitchen > выключи свет\nkitchen < Выключил.\n" in capsys.readouterr().out
+    assert later == "Устройства дома сейчас недоступны."

@@ -5,10 +5,11 @@ from typing import Final
 
 from felix_runtime.config import Config
 from felix_runtime.plugins import StartupError, choose_provider, create, require_provider
-from felix_sdk import Plugin, VoiceActivityDetector, WakeWordDetector
+from felix_sdk import DeviceDriver, Plugin, VoiceActivityDetector, WakeWordDetector
 
-PORTS: Final = frozenset({VoiceActivityDetector, WakeWordDetector})
-"""The node runs only plugins that provide one of these; the hub runs the rest."""
+PORTS: Final = frozenset({DeviceDriver, VoiceActivityDetector, WakeWordDetector})
+"""The node runs only plugins that provide one of these; the hub runs the rest. Drivers run on
+either, where the config names them."""
 
 
 def start_voice_activity_detector(

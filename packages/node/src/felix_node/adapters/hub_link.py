@@ -10,7 +10,7 @@ import time
 from collections.abc import AsyncIterable, AsyncIterator, Callable
 from contextlib import suppress
 from http import HTTPStatus
-from typing import Final, NoReturn
+from typing import Final, Literal, NoReturn
 
 from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.client import ClientConnection, connect
@@ -24,16 +24,20 @@ from felix_protocol import (
     SUBPROTOCOL,
     Announce,
     AnnounceEnd,
+    Devices,
+    DeviceSet,
     Hello,
     HubMessage,
     PhraseEnd,
     PhraseStart,
+    SetDevice,
     Speak,
     TurnEnd,
     Wake,
     Welcome,
 )
 from felix_runtime.state import HubKey
+from felix_sdk import DeviceDriver, DeviceUnreachableError
 
 log = logging.getLogger(__name__)
 
@@ -126,6 +130,7 @@ class HubLink:
         *,
         joined: bool = False,
         speaker: Speaker | None = None,
+        devices: DeviceDriver | None = None,
     ) -> None:
         """`find` says, before each attempt, where the hub is and which token it takes.
 
@@ -133,6 +138,8 @@ class HubLink:
         as it restarts, so its refusal is retried.
 
         Announcements play on `speaker`; a node without one shouldn't declare `audio_out`.
+        The hub learns and sets `devices`, every driver's; a node without them shouldn't declare
+        `devices`.
         """
         self._find = find
         self._joined = joined
@@ -151,6 +158,8 @@ class HubLink:
         self._abandoned = False
         self._unreachable_said = False
         self._closing: set[asyncio.Task[None]] = set()
+        self._devices = devices
+        self._setting: set[asyncio.Task[None]] = set()
         self.tried = asyncio.Event()
         """Set once the first attempt to connect has succeeded or failed."""
 
@@ -253,8 +262,11 @@ class HubLink:
                 self._connection, self._unreachable_said = connection, False
                 _say(f"felix-node: connected to {self._url} as {self._hello.node}")
                 self.tried.set()
+                if self._devices is not None:
+                    devices = await self._devices.devices()
+                    await connection.send(Devices(devices=tuple(devices)).model_dump_json())
                 async for frame in connection:
-                    self._route(frame)
+                    self._route(frame, connection)
             except _BrokenProtocolError as error:
                 _error(f"felix-node: the hub broke the protocol: {error}")
                 await connection.close(CloseCode.PROTOCOL_ERROR, str(error))
@@ -271,9 +283,15 @@ class HubLink:
         if not self._abandoned:
             _error(f"felix-node: lost the hub: {why}; reconnecting")
 
-    def _route(self, frame: str | bytes) -> None:
+    def _route(self, frame: str | bytes, connection: ClientConnection) -> None:
         reply: _Reply = frame if isinstance(frame, bytes) else _parse(frame)
         match reply:
+            case SetDevice() if self._devices is None:
+                raise _BrokenProtocolError("set_device to a node without devices")
+            case SetDevice() as asked:
+                setting = asyncio.create_task(self._set(connection, asked))
+                self._setting.add(setting)
+                setting.add_done_callback(self._setting.discard)
             case Announce(sample_rate=rate) if self._announcement is None:
                 self._announcement = asyncio.Queue()
                 self._announcing = asyncio.create_task(self._announce(self._announcement, rate))
@@ -287,6 +305,18 @@ class HubLink:
                 raise _BrokenProtocolError(f"{_named(reply)} outside a turn")
             case _:
                 self._replies.put_nowait(reply)
+
+    async def _set(self, connection: ClientConnection, asked: SetDevice) -> None:
+        """Answers with `device_set` once the device reports the state, or failed to."""
+        assert self._devices is not None  # noqa: S101 - _route checked
+        error: Literal["unreachable"] | None = None
+        try:
+            await self._devices.set(asked.device, asked.state)
+        except DeviceUnreachableError as unreachable:
+            log.info("%s: unreachable: %s", asked.device, unreachable)
+            error = "unreachable"
+        with suppress(ConnectionClosed):
+            await connection.send(DeviceSet(request=asked.request, error=error).model_dump_json())
 
     async def _announce(self, audio: asyncio.Queue[bytes | None], sample_rate: int) -> None:
         if self._speaker is None:
@@ -451,7 +481,7 @@ def _named(reply: _Reply) -> str:
             return "audio"
         case _Lost():
             return "the end of the connection"
-        case Welcome() | Announce() | AnnounceEnd():
+        case Welcome() | Announce() | AnnounceEnd() | SetDevice():
             return reply.type
         case _:
             return f"{reply.type} {reply.turn}"

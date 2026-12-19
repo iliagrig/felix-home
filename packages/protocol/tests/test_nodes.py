@@ -5,11 +5,17 @@ from felix_protocol import (
     Announce,
     AnnounceEnd,
     Capability,
+    Device,
+    DeviceKind,
+    Devices,
+    DeviceSet,
+    DeviceState,
     Hello,
     HubMessage,
     NodeMessage,
     PhraseEnd,
     PhraseStart,
+    SetDevice,
     Speak,
     TurnEnd,
     Wake,
@@ -25,7 +31,26 @@ from_hub = TypeAdapter[HubMessage](HubMessage)
     [
         (
             '{"type": "hello", "node": "mac", "capabilities": ["audio_in", "audio_out"]}',
-            Hello(node="mac", capabilities=frozenset(Capability)),
+            Hello(node="mac", capabilities=frozenset({Capability.AUDIO_IN, Capability.AUDIO_OUT})),
+        ),
+        (
+            '{"type": "hello", "node": "mac", "room": "Гостиная",'
+            ' "capabilities": ["audio_in", "audio_out", "devices"]}',
+            Hello(node="mac", capabilities=frozenset(Capability), room="Гостиная"),
+        ),
+        (
+            '{"type": "devices", "devices":'
+            ' [{"id": "tuya:1", "name": "Люстра", "room": "Гостиная", "kind": "light"}]}',
+            Devices(
+                devices=(
+                    Device(id="tuya:1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT),
+                )
+            ),
+        ),
+        ('{"type": "device_set", "request": 7, "error": null}', DeviceSet(request=7)),
+        (
+            '{"type": "device_set", "request": 7, "error": "unreachable"}',
+            DeviceSet(request=7, error="unreachable"),
         ),
         ('{"type": "phrase_start", "turn": 1}', PhraseStart(turn=1)),
         (
@@ -54,6 +79,10 @@ def test_a_node_message_is_picked_by_its_type(json: str, message: BaseModel) -> 
         ('{"type": "welcome", "token": "t0k3n"}', Welcome(token="t0k3n")),
         ('{"type": "announce", "sample_rate": 24000}', Announce(sample_rate=24_000)),
         ('{"type": "announce_end"}', AnnounceEnd()),
+        (
+            '{"type": "set_device", "request": 7, "device": "tuya:1", "state": {"on": false}}',
+            SetDevice(request=7, device="tuya:1", state=DeviceState(on=False)),
+        ),
     ],
 )
 def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> None:
@@ -68,6 +97,8 @@ def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> N
         '{"type": "phrase_start", "turn": 0}',
         '{"type": "hello", "node": "mac", "capabilities": ["tools"]}',
         '{"type": "hello", "node": "mac"}',
+        '{"type": "hello", "node": "mac", "capabilities": [], "room": ""}',
+        '{"type": "device_set", "request": 1, "error": "busy"}',
         '{"type": "phrase_start", "turn": 1, "wake": {"score": 1, "sure": true, "spellings": []}}',
         '{"type": "phrase_start", "turn": 1,'
         ' "wake": {"score": 2, "sure": true, "spellings": ["a"]}}',
@@ -78,6 +109,8 @@ def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> N
         "turn 0",
         "an unknown capability",
         "no capabilities",
+        "an empty room",
+        "an unknown device error",
         "a wake without spellings",
         "a score over 1",
         "not an object",
@@ -90,6 +123,10 @@ def test_anything_else_from_a_node_is_refused(json: str) -> None:
 
 def test_a_phrase_says_its_a_follow_up_only_if_it_is() -> None:
     assert "follow_up" not in PhraseStart(turn=1).model_dump_json()
+
+
+def test_a_hello_names_a_room_only_if_it_has_one() -> None:
+    assert "room" not in Hello(node="mac", capabilities=frozenset()).model_dump_json()
 
 
 @pytest.mark.parametrize("listen", [0, -8])

@@ -73,7 +73,7 @@ flowchart LR
 | Models | Fetched at build by `felix prepare`: the image starts without downloads | A model's pinned revision |
 | Our code | The hub, `runtime`, `sdk`, `protocol`, the plugins | Every commit |
 
-It runs as user 10001, reads its config from `/config/felix/hub.toml`, mounted from the host, and keeps its state, the joined nodes and timers, in a volume at `/var/lib/felix`. A layer whose files didn't change keeps its digest, so an update doesn't pull it: CI keeps the build cache, and model files get fixed times.
+It runs as user 10001, reads its config from `/config/felix/hub.toml`, mounted from the host, and keeps its state, the joined nodes, timers and devices, in a volume at `/var/lib/felix`. A layer whose files didn't change keeps its digest, so an update doesn't pull it: CI keeps the build cache, and model files get fixed times.
 
 1.1 GB unpacked, 0.5 GB to pull: packages 0.58 GB, half of it lingua's language models; the embedding model 0.3 GB; our code 1 MB.
 

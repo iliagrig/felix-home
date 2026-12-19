@@ -100,6 +100,8 @@ hub → node  {"type": "announce_end"}
 hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins, then the hub closes
 ```
 
+A node with `devices` also says its `room` in `hello` and exchanges `devices`, `set_device` and `device_set`: [devices](devices.md#api).
+
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
 - `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
@@ -187,6 +189,7 @@ What each side keeps, in `$XDG_STATE_HOME/felix/`, `~/.local/state/felix` by def
 | `nodes.json` | Each joined node's name and its token's SHA-256 | The hub on a join; `felix nodes remove` |
 | `invites.json` | Each code's SHA-256 until it's used or 10 minutes pass | `felix invite`; the hub on a join |
 | `jobs.json` | Replies left for later, such as a timer's end: [jobs](jobs.md) | The hub |
+| `devices.json` | The devices each node reported, so they're known while it's away: [devices](devices.md#api) | The hub, at each report |
 | `local-hub.json` | The hub's URL and a token for nodes on its machine; its user's eyes only | The hub, at each start |
 | `joined-hub.json` | The joined hub's URL and this node's token; its user's eyes only | `felix-node join`; `felix-node leave` deletes it |
 
@@ -209,6 +212,7 @@ Each role reads its own file in `~/.config/felix/`: the hub `hub.toml`, the node
 # node.toml
 [node]
 name = "kitchen"  # default: this computer's name
+room = "Кухня"    # «выключи свет» said here means this room; default: none, the whole home
 
 [voice]
 pause = 0.5
@@ -277,7 +281,7 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 | Users: who asked, what they may do | The node is the actor: `Actor(node="kitchen")`, proven by its token. Per-user voices come with users |
 | Security: untrusted input, secrets | A token for every node, checked before the WebSocket opens; TLS at a proxy, [above](#joining). The hub keeps tokens and codes as SHA-256; a node keeps its token readable by its user only. Every message is checked against its model; frames over 64 KiB and phrases over 15 s are cut off. Nodes are trusted once connected |
 | Latency: how long, against which budget | One round trip to the hub, [above](#latency): ~0 on one machine |
-| Config: what is configurable | `node.toml`: `[node] name`, `[voice] pause`, the VAD and [wake word](wakeword.md#api) plugins' settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
+| Config: what is configurable | `node.toml`: `[node] name, room`, `[voice] pause`, [drivers](devices.md), the VAD and [wake word](wakeword.md#api) plugins' settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
 | Tests: how we check it, evals included | The messages' models. Hub and node, each against a fake peer over a real WebSocket on localhost. End to end: a hub and a node in one test with fake mic, speaker, STT and TTS. Lost links: a proxy in the test cuts or freezes the link, idle and mid-turn, with short timeouts. Joining: a fresh, used and expired code, a name joined again. Tokens: none, unknown, another node's, the local one, a node removed while connected. By hand: two terminals on a Mac; a bad network from macOS's Network Link Conditioner |
 | Plugin authors: what they have to write | Nothing new: VAD and wake word plugins run on the node |
 
