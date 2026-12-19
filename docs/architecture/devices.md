@@ -73,8 +73,8 @@ sequenceDiagram
 |---|---|---|
 | 1 | The port, registry and messages; on and off; `tuya`: link, LAN, cloud fallback; lights, strips, plugs | «включи люстру», «выключи свет на кухне», «выключи свет» |
 | 2 | Brightness, colour, white; the state; devices report changes | «яркость 30 процентов», «сделай синим», «в коридоре горит свет?» |
-| 3 | Heating: the radiator head; devices behind a Tuya gateway | «поставь батарею на 21», «сколько градусов в спальне» |
-| 4 | Scenes from Smart Life | «включи режим кино» |
+| 3 | Scenes from Smart Life | «включи режим кино» |
+| Later | Heating: the radiator head; devices behind a Tuya gateway | «поставь батарею на 21», «сколько градусов в спальне» |
 
 ## Tuya
 
@@ -145,19 +145,20 @@ node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreac
 | Keys at rest | Environment · the plugin's state file | A file in the node's state, `$XDG_STATE_HOME/felix/tuya/`, only its user may read it: keys come from linking, not from a person, and a home has dozens |
 | How a plugin finds its state | Its own path · the sdk names it | The sdk: `state_dir("tuya")`, the same for the driver and `felix-tuya link` |
 | Linking | A command of the node · the plugin's own CLI · the dashboard | `felix-tuya link` from the plugin's package: the node needs no plugin commands. The dashboard replaces it |
-| **Open:** whose app registration links | Home Assistant's · a Tuya developer account per user · Felix's own | See [below](#open-whose-registration-links) |
+| Whose app registration links | Home Assistant's · a Tuya developer account per user · Felix's own | Home Assistant's for now, Felix's own before a public release: [below](#whose-registration-links) |
+| Names and rooms | The vendor's · Felix's own · both, synced | The vendor's now. With the dashboard, Felix's over them: the hub keeps a name, room and aliases per device id, and the vendor's still come in where Felix has none. Renaming in Smart Life shows up at the next start |
 
-### Open: whose registration links
+### Whose registration links
 
 Tuya's QR login, through [tuya-device-sharing-sdk](https://github.com/tuya/tuya-device-sharing-sdk) (MIT), is Tuya's API for Home Assistant: it takes HA's client id and calls `…/home-assistant/qrcode/tokens`.
 
 | Option | For the user | Catch |
 |---|---|---|
-| Home Assistant's id | A QR, a minute | Felix poses as Home Assistant: fine at home, not for a public release |
+| **Home Assistant's id, for now** | A QR, a minute | Felix poses as Home Assistant: fine at home, not for a public release |
 | A Tuya developer account per user | An IoT platform project, ~15 minutes, as `tinytuya wizard` does | Its cloud API trial lapses every few months; the LAN keeps working |
-| Felix's own registration with Tuya | A QR, a minute | Tuya has to grant one; unknown if and when |
+| **Felix's own registration, before a release** | A QR, a minute | Tuya has to grant one; unknown if and when |
 
-Only linking changes between them: finding and setting devices stay the same.
+The client id is a constant in the plugin. Switching it touches only linking: homes linked under HA's id link once more for the cloud, and the LAN keeps working meanwhile, as local keys belong to the devices.
 
 ## Checklist
 
@@ -177,7 +178,7 @@ Only linking changes between them: finding and setting devices stay the same.
 ## Out of scope
 
 - Setup from the dashboard: with the dashboard.
-- Names other than the app's: «большой свет» for «Люстра».
+- Renaming and rooms in Felix: with the dashboard, as [Decisions](#decisions) says.
 - Automations: «когда я ухожу», on a schedule. «Выключи свет через час» comes as a job handler ([jobs](jobs.md)).
 - Two nodes at home reaching the same device.
 - Locks, cameras, alarms: they need permissions and confirmation.
