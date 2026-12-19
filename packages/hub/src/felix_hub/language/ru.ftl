@@ -121,6 +121,9 @@ devices_state = { COUNT($on) ->
         }.
        *[other] Да: { NAMES($on) }.
     }
+devices_adjusted = Сделал.
+cant_adjust = { $name } так не умеет.
+which_device = Ничего не горит. Какой свет?
 device_unreachable = { $name } не отвечает.
 devices_offline = Устройства дома сейчас недоступны.
 no_devices = Не нашёл таких устройств.

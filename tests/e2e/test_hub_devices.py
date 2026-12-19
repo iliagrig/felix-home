@@ -12,11 +12,21 @@ from felix_hub.application.home import Registry
 from felix_hub.bootstrap import build_assistant, drive, read_config
 from felix_protocol import Actor
 from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
-from felix_sdk import Device, DeviceDriver, DeviceKind, DeviceState, DeviceUnreachableError, Plugin
+from felix_sdk import (
+    Colour,
+    Device,
+    DeviceDriver,
+    DeviceKind,
+    DeviceState,
+    DeviceUnreachableError,
+    Feature,
+    Plugin,
+)
 
+LIGHT = frozenset(Feature)
 HOME = (
-    Device(id="1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT),
-    Device(id="2", name="Свет", room="Кухня", kind=DeviceKind.LIGHT),
+    Device(id="1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT, features=LIGHT),
+    Device(id="2", name="Свет", room="Кухня", kind=DeviceKind.LIGHT, features=LIGHT),
     Device(id="3", name="Гирлянда", room="Гостиная", kind=DeviceKind.PLUG),
 )
 OFF = DeviceState(on=False)
@@ -41,7 +51,7 @@ class Driver:
         return next((state for set_, state in reversed(self.sets) if set_ == device), OFF)
 
 
-def test_a_phrase_switches_and_reads_a_device_through_the_hubs_driver(
+def test_phrases_switch_read_and_colour_devices_through_the_hubs_driver(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -66,7 +76,17 @@ def test_a_phrase_switches_and_reads_a_device_through_the_hubs_driver(
         return [await (await assistant.answer(phrase, actor=actor)).text() for phrase in phrases]
 
     said = asyncio.run(
-        say("выключи свет на кухне", "включи люстру", "включи гирлянду", "горит ли свет в гостиной")
+        say(
+            "выключи свет на кухне",
+            "включи люстру",
+            "включи гирлянду",
+            "горит ли свет в гостиной",
+            "сделай свет синим",  # the lights on: the kitchen's is off
+        )
     )
-    assert said == ["Выключил.", "Включил.", "Гирлянда не отвечает.", "Да: Люстра."]
-    assert driver.sets == [("2", DeviceState(on=False)), ("1", DeviceState(on=True))]
+    assert said == ["Выключил.", "Включил.", "Гирлянда не отвечает.", "Да: Люстра.", "Сделал."]
+    assert driver.sets == [
+        ("2", DeviceState(on=False)),
+        ("1", DeviceState(on=True)),
+        ("1", DeviceState(on=True, colour=Colour(hue=240))),
+    ]

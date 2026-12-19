@@ -12,7 +12,12 @@ import pytest
 from pydantic import JsonValue
 
 from felix_hub.adapters.dates import Dates
-from felix_hub.adapters.device_targets import DeviceTargets, OnOffWords
+from felix_hub.adapters.device_targets import (
+    BrightnessWords,
+    DeviceTargets,
+    OnOffWords,
+    ShadeWords,
+)
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.plugins import start_embedder
@@ -62,6 +67,8 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
             "arithmetic": Expressions(words),
             "device_target": DeviceTargets(words, lambda: DEVICES),
             "on_off": OnOffWords(words),
+            "brightness": BrightnessWords(words),
+            "shade": ShadeWords(words),
         }
     )
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments, languages=LANGUAGES))

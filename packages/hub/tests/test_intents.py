@@ -150,6 +150,24 @@ def test_every_part_a_parser_tells_is_masked() -> None:
     assert Arguments({"arithmetic": Digits()}).masked("what's 2 + 3?", ["en"]) == "what's X + X?"
 
 
+class Shades:
+    """Hears red as blue, in English only."""
+
+    def read(self, text: str, language: str) -> JsonValue | None:
+        return "red" if "red" in text and language == "en" else None
+
+    def where(self, text: str, language: str) -> list[tuple[int, int]]:
+        return [(text.index("red"), text.index("red") + 3)] if self.read(text, language) else []
+
+    def heard_as(self, language: str) -> str:
+        return "blue" if language == "en" else ""
+
+
+def test_a_masked_value_may_be_heard_as_one_of_its_kind() -> None:
+    arguments = Arguments({"shade": Shades(), "zoneinfo": Cities()})
+    assert arguments.masked("make London red", ["en"]) == "make X blue"
+
+
 def test_a_command_whose_argument_no_parser_reads_is_left_out() -> None:
     """Its examples don't even compete: the timer has no runner-up."""
     assert match("set a timer for 5 minutes", [TIMER, STOPWATCH]) == Intent(
@@ -175,6 +193,17 @@ def test_optional_arguments_are_read_when_the_phrase_holds_them(
     spec = CommandSpec(name="timers.start", args_schema=schema)
     assert ARGUMENTS.read("for 5 minutes", spec, "en") == args
     assert ARGUMENTS.read("for a while", spec, "en") == {}
+
+
+def test_fewer_arguments_than_the_schemas_least_match_nothing() -> None:
+    zone: dict[str, JsonValue] = {"type": "string", "format": "zoneinfo"}
+    schema: dict[str, JsonValue] = {
+        "properties": {"duration": DURATION, "zone": zone},
+        "minProperties": 1,
+    }
+    spec = CommandSpec(name="timers.start", args_schema=schema)
+    assert ARGUMENTS.read("for 5 minutes", spec, "en") == {"duration": "PT5M"}
+    assert ARGUMENTS.read("for a while", spec, "en") is None
 
 
 def test_ranked_lists_every_command_closest_first() -> None:

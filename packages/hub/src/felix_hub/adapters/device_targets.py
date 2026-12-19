@@ -1,8 +1,9 @@
-"""Devices in a phrase: «выключи свет на кухне» → off, lights in «Кухня». See
-docs/architecture/intents.md#arguments.
+"""Devices in a phrase: «выключи свет на кухне» → off, lights in «Кухня»; «сделай синим» → hue
+240. See docs/architecture/intents.md#arguments.
 
 Names and rooms are the home's devices', matched by their Snowball stems, so any case form says
-them: «люстру» is «Люстра». Kinds and «включи», «выключи» come from each language's word list.
+them: «люстру» is «Люстра». Kinds, «включи», «выключи», brightness and colour words come from each
+language's word list, colours by their stems too: «синий» is «синим».
 """
 
 import re
@@ -11,11 +12,13 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources.abc import Traversable
-from typing import Any, Final, NamedTuple
+from typing import Any, Final, Literal, NamedTuple
 
 import snowballstemmer  # type: ignore[import-untyped]
+from number_parser import parse as digits
 from pydantic import BaseModel, JsonValue
 
+from felix_hub.adapters.durations import NUMBER_WORDS
 from felix_protocol import Device, DeviceKind
 
 _WORDS: Final = re.compile(r"[^\W\d_]+(?:[-'\u2019][^\W\d_]+)*")
@@ -39,12 +42,50 @@ ALGORITHMS: Final = {
 """Snowball's stemmer for each language code; a language without one matches words as said."""
 
 
+HUES: Final = {
+    "red": 0,
+    "orange": 30,
+    "yellow": 60,
+    "green": 120,
+    "cyan": 190,
+    "blue": 240,
+    "purple": 280,
+    "pink": 320,
+}
+"""Each colour of the word lists, in degrees."""
+WHITES: Final = {"warm": 0.0, "neutral": 0.5, "cold": 1.0}
+"""Each white of the word lists, from warm to cold."""
+STEP: Final = 0.25
+"""Of «ярче» and «темнее»."""
+_PERCENT: Final = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
+_TOKENS: Final = re.compile(r"\d+(?:[.,]\d+)?|[^\W\d_]+")
+
+type _Colour = Literal["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"]
+type _White = Literal["warm", "neutral", "cold"]
+type _Shade = tuple[str, str]
+"""`colour` or `white`, and which."""
+
+
+class _Brightness(BaseModel, extra="forbid", frozen=True):
+    said: tuple[str, ...] = ()
+    """Before a number: «яркость 30»."""
+    percent: tuple[str, ...] = ()
+    """After a number: «30 процентов»."""
+    full: tuple[str, ...] = ()
+    least: tuple[str, ...] = ()
+    up: tuple[str, ...] = ()
+    down: tuple[str, ...] = ()
+
+
 class _Devices(BaseModel, extra="forbid", frozen=True):
     on: tuple[str, ...] = ()
     off: tuple[str, ...] = ()
     kinds: dict[DeviceKind, tuple[str, ...]] = {}
     places: tuple[str, ...] = ()
     """Words before a room: «на кухне», "in the kitchen"."""
+    brightness: _Brightness = _Brightness()
+    colours: dict[_Colour, tuple[str, ...]] = {}
+    whites: dict[_White, tuple[str, ...]] = {}
 
 
 class _WordList(BaseModel, frozen=True):
@@ -201,6 +242,146 @@ class OnOffWords:
             if found:
                 return found.pop() if len(found) == 1 else None
         return None
+
+
+class BrightnessWords:
+    """Reads a brightness, `BrightnessChange` as JSON: «30 процентов», «на полную», «на минимум» as
+    a level; «ярче», «приглуши» as a step. Two readings are for the agent."""
+
+    def __init__(self, directory: Traversable) -> None:
+        self._lists = {
+            language: words.brightness for language, words in _word_lists(directory).items()
+        }
+
+    def read(self, text: str, language: str) -> JsonValue | None:
+        words = self._lists.get(language)
+        if words is None:
+            return None
+        if language in NUMBER_WORDS:
+            text = digits(text, language=language) or text
+        stems = [word.stem for word in _words(text, language)]
+        found: set[tuple[str, float]] = set()
+        for percent in [
+            *_PERCENT.findall(text),
+            *(n for n, _, _ in _percents(text, words, language)),
+        ]:
+            level = float(percent.replace(",", ".")) / 100
+            if not 0 < level <= 1:
+                return None
+            found.add(("level", max(level, 0.01)))
+        for phrases, reading in [
+            (words.full, ("level", 1.0)),
+            (words.least, ("level", 0.01)),
+            (words.up, ("step", STEP)),
+            (words.down, ("step", -STEP)),
+        ]:
+            if any(_found(stems, _stems(phrase, language)) for phrase in phrases):
+                found.add(reading)
+        if len(found) != 1:
+            return None
+        [(name, value)] = found
+        return {name: value}
+
+    def where(self, text: str, language: str) -> list[tuple[int, int]]:
+        """Levels in digits: the matcher hears them as X, so «30 процентов» fits 40 too."""
+        if (words := self._lists.get(language)) is None:
+            return []
+        spans = {match.span(1) for match in _PERCENT.finditer(text)}
+        spans |= {(start, end) for _, start, end in _percents(text, words, language)}
+        return sorted(spans)
+
+
+class ShadeWords:
+    """Reads a shade, `Tone` as JSON: «синим» as a colour by its hue; «тёплый», «белый»,
+    «холодный» as a white. «тёплый белый» is warm. Two shades are for the agent."""
+
+    def __init__(self, directory: Traversable) -> None:
+        lists = _word_lists(directory)
+        self._phrases: dict[str, list[tuple[tuple[str, ...], _Shade]]] = {
+            language: sorted(
+                [
+                    *(
+                        (_stems(phrase, language), ("colour", colour))
+                        for colour, phrases in words.colours.items()
+                        for phrase in phrases
+                    ),
+                    *(
+                        (_stems(phrase, language), ("white", white))
+                        for white, phrases in words.whites.items()
+                        for phrase in phrases
+                    ),
+                ],
+                key=lambda phrase: -len(phrase[0]),
+            )
+            for language, words in lists.items()
+        }
+        self._blue = {
+            language: blue[0]
+            for language, words in lists.items()
+            if (blue := words.colours.get("blue"))
+        }
+
+    def read(self, text: str, language: str) -> JsonValue | None:
+        found = {shade for _, _, shade in self._found(_words(text, language), language)}
+        if len(found) > 1 and ("white", "neutral") in found:
+            found.discard(("white", "neutral"))  # «тёплый белый»
+        if len(found) != 1:
+            return None
+        [(kind, name)] = found
+        if kind == "colour":
+            return {"colour": {"hue": HUES[name], "saturation": 1.0}}
+        return {"white": WHITES[name]}
+
+    def where(self, text: str, language: str) -> list[tuple[int, int]]:
+        """Colours only: whites are weather words too, «холодно», "how cold is it"."""
+        words = _words(text, language)
+        found = self._found(words, language)
+        return sorted(
+            (words[first].start, words[last - 1].end)
+            for first, last, (kind, _) in found
+            if kind == "colour"
+        )
+
+    def heard_as(self, language: str) -> str:
+        """Blue: the matcher hears «сделай X красным» as «сделай X синий», close to its examples
+        in any colour, and far from «включи свет в X»."""
+        return self._blue.get(language, "")
+
+    def _found(self, words: Sequence[_Word], language: str) -> list[tuple[int, int, _Shade]]:
+        """Shades said, the longest first; none overlaps another."""
+        stems = [word.stem for word in words]
+        taken: set[int] = set()
+        found: list[tuple[int, int, _Shade]] = []
+        for phrase, shade in self._phrases.get(language, []):
+            for first in _occurrences(stems, phrase):
+                if taken.isdisjoint(range(first, first + len(phrase))):
+                    taken.update(range(first, first + len(phrase)))
+                    found.append((first, first + len(phrase), shade))
+        return found
+
+
+def _percents(text: str, words: _Brightness, language: str) -> Iterator[tuple[str, int, int]]:
+    """Numbers before a percent word, «30 процентов»; or ending the phrase, just after the word
+    for brightness: «яркость на 30», not «яркость две трети»."""
+    matches = list(_TOKENS.finditer(text))
+    tokens = [match.group() for match in matches]
+    percent = {_stem(language, word) for word in words.percent}
+    said = {_stem(language, word) for word in words.said}
+    for index, token in enumerate(tokens):
+        if not token[0].isdigit():
+            continue
+        after = _stem(language, tokens[index + 1]) if index + 1 < len(tokens) else ""
+        before = {_stem(language, word) for word in tokens[max(0, index - 2) : index]}
+        if after in percent or (index == len(tokens) - 1 and said & before):
+            yield token, *matches[index].span()
+
+
+def _stems(phrase: str, language: str) -> tuple[str, ...]:
+    return tuple(word.stem for word in _words(phrase, language))
+
+
+def _found(stems: Sequence[str], phrase: Sequence[str]) -> bool:
+    return bool(phrase) and any(True for _ in _occurrences(stems, phrase))
 
 
 def _says(said: Sequence[str], phrase: Sequence[str], *, together: bool) -> bool:

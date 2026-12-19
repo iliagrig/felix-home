@@ -79,9 +79,9 @@ class Lan:
             transport.close()
         self._transports.clear()
 
-    async def set(self, device: LinkedDevice, found: Found, on: bool) -> None:
-        """Returns once the device answers; raises LanError."""
-        await asyncio.to_thread(_ask, device, found, lambda tuya: tuya.set_value(device.dp, on))
+    async def set(self, device: LinkedDevice, found: Found, dps: dict[int, object]) -> None:
+        """All at once, by data point number; returns once the device answers, raises LanError."""
+        await asyncio.to_thread(_ask, device, found, lambda tuya: tuya.set_multiple_values(dps))
 
     async def status(self, device: LinkedDevice, found: Found) -> dict[str, object]:
         """Its data points by id, as it reports them now; raises LanError."""

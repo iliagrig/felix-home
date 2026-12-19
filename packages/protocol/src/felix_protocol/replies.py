@@ -247,6 +247,28 @@ class DevicesState(Reply, frozen=True):
     off: int = Field(ge=0)
 
 
+class DevicesAdjusted(Reply, frozen=True):
+    """`count` devices show the brightness or shade asked for: the user just named them."""
+
+    kind: Literal["devices_adjusted"] = "devices_adjusted"
+    count: int = Field(ge=1)
+
+
+class CantAdjust(Reply, frozen=True):
+    """None of the devices asked about has the brightness or colour asked for: the first is
+    `name`d as its app has it."""
+
+    kind: Literal["cant_adjust"] = "cant_adjust"
+    name: str = Field(min_length=1)
+
+
+class WhichDevice(Reply, frozen=True):
+    """A kind was asked for, none of its devices is on, and several could be: Felix asks which,
+    and the agent takes the answer."""
+
+    kind: Literal["which_device"] = "which_device"
+
+
 class DeviceUnreachable(Reply, frozen=True):
     """The device `name`d as its app has it didn't answer: the first of those that didn't."""
 
@@ -295,6 +317,9 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     WhichAlarm,
     DevicesSwitched,
     DevicesState,
+    DevicesAdjusted,
+    CantAdjust,
+    WhichDevice,
     DeviceUnreachable,
     DevicesOffline,
     NoDevices,

@@ -30,6 +30,8 @@ none = [
     "закрой окно",
     "включи обогреватель",
     "сколько стоит зонт",
+    "сделай люстру бирюзовой",
+    "яркость две трети",
 ]
 
 "timers.left" = [
@@ -164,3 +166,13 @@ none = [
 "горит ли свет на кухне" = { target = { kind = "light", room = "Кухня" } }
 "в гостиной горит свет?" = { target = { kind = "light", room = "Гостиная" } }
 "чайник выключен?" = { target = { device = "Чайник" } }
+
+["devices.adjust"]  # phrase = its arguments
+"сделай люстру синей" = { target = { device = "Люстра" }, colour = { colour = { hue = 240, saturation = 1.0 } } }
+"сделай свет красным" = { target = { kind = "light" }, colour = { colour = { hue = 0, saturation = 1.0 } } }
+"яркость ленты 30 процентов" = { target = { device = "Лента" }, brightness = { level = 0.3 } }
+"сделай свет на кухне ярче" = { target = { kind = "light", room = "Кухня" }, brightness = { step = 0.25 } }
+"приглуши свет в гостиной" = { target = { kind = "light", room = "Гостиная" }, brightness = { step = -0.25 } }
+"сделай люстру поярче" = { target = { device = "Люстра" }, brightness = { step = 0.25 } }
+"тёплый белый свет" = { target = { kind = "light" }, colour = { white = 0.0 } }
+"свет на минимум" = { target = { kind = "light" }, brightness = { level = 0.01 } }

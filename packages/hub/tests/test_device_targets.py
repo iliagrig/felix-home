@@ -3,7 +3,7 @@ from importlib.resources import files
 import pytest
 from pydantic import JsonValue
 
-from felix_hub.adapters.device_targets import DeviceTargets, OnOffWords
+from felix_hub.adapters.device_targets import BrightnessWords, DeviceTargets, OnOffWords, ShadeWords
 from felix_protocol import Device, DeviceKind
 
 WORDS = files("felix_hub") / "language"
@@ -96,3 +96,73 @@ def test_on_or_off_is_read(language: str, phrase: str, on: bool) -> None:
 
 def test_neither_on_nor_off() -> None:
     assert OnOffWords(WORDS).read("какая погода", "ru") is None
+
+
+@pytest.mark.parametrize(
+    ("language", "phrase", "brightness"),
+    [
+        ("ru", "яркость 30 процентов", {"level": 0.3}),
+        ("ru", "яркость тридцать процентов", {"level": 0.3}),
+        ("ru", "сделай кровать на 45%", {"level": 0.45}),
+        ("ru", "яркость кровати 70", {"level": 0.7}),
+        ("ru", "свет на полную", {"level": 1.0}),
+        ("ru", "максимальная яркость", {"level": 1.0}),
+        ("ru", "на минимум", {"level": 0.01}),
+        ("ru", "сделай свет ярче", {"step": 0.25}),
+        ("ru", "приглуши свет", {"step": -0.25}),
+        ("en", "set the lamp to 50 percent", {"level": 0.5}),
+        ("en", "dim the lights", {"step": -0.25}),
+        ("en", "brightness 30", {"level": 0.3}),
+    ],
+)
+def test_a_brightness_is_read(language: str, phrase: str, brightness: JsonValue) -> None:
+    assert BrightnessWords(WORDS).read(phrase, language) == brightness
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "сделай кровать синей",
+        "яркость две трети",  # a fraction, not 2 %
+        "яркость 30 на кухне",  # a number not at the end: not surely the brightness
+        "яркость 150 процентов",
+        "сделай ярче на 30 процентов",  # a level and a step
+    ],
+)
+def test_what_isnt_one_brightness_is_left_to_the_agent(phrase: str) -> None:
+    assert BrightnessWords(WORDS).read(phrase, "ru") is None
+
+
+@pytest.mark.parametrize(
+    ("language", "phrase", "shade"),
+    [
+        ("ru", "сделай кровать синей", {"colour": {"hue": 240, "saturation": 1.0}}),
+        ("ru", "сделай свет голубым", {"colour": {"hue": 190, "saturation": 1.0}}),
+        ("ru", "тёплый свет", {"white": 0.0}),
+        ("ru", "тёплый белый свет", {"white": 0.0}),
+        ("ru", "сделай свет белым", {"white": 0.5}),
+        ("ru", "холодный свет", {"white": 1.0}),
+        ("en", "make the lamp cyan", {"colour": {"hue": 190, "saturation": 1.0}}),
+        ("en", "make the lights blue", {"colour": {"hue": 240, "saturation": 1.0}}),
+        ("en", "cool white", {"white": 1.0}),
+    ],
+)
+def test_a_shade_is_read(language: str, phrase: str, shade: JsonValue) -> None:
+    assert ShadeWords(WORDS).read(phrase, language) == shade
+
+
+@pytest.mark.parametrize(
+    "phrase", ["сделай кровать бирюзовой", "сделай красную лампу синей", "яркость 30 процентов"]
+)
+def test_what_isnt_one_listed_shade_is_left_to_the_agent(phrase: str) -> None:
+    assert ShadeWords(WORDS).read(phrase, "ru") is None
+
+
+def test_colours_are_heard_as_blue_whites_as_said_and_levels_as_x() -> None:
+    shades, levels = ShadeWords(WORDS), BrightnessWords(WORDS)
+    text = "make the lamp warm, then cyan"
+    assert [text[start:end] for start, end in shades.where(text, "en")] == ["cyan"]
+    assert shades.where("на улице холодно", "ru") == []
+    assert (shades.heard_as("ru"), shades.heard_as("en")) == ("синий", "blue")
+    text = "яркость 30 процентов, потом 40%"
+    assert [text[start:end] for start, end in levels.where(text, "ru")] == ["30", "40"]

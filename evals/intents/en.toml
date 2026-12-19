@@ -149,3 +149,10 @@ none = [
 "is the fan off" = { target = { device = "Fan" } }
 "are the lights on in the bedroom" = { target = { kind = "light", room = "Bedroom" } }
 "is the office light still on?" = { target = { kind = "light", room = "Office" } }
+
+["devices.adjust"]  # phrase = its arguments
+"make the desk lamp blue" = { target = { device = "Desk lamp" }, colour = { colour = { hue = 240, saturation = 1.0 } } }
+"set the lights to 40 percent" = { target = { kind = "light" }, brightness = { level = 0.4 } }
+"dim the lights in the office" = { target = { kind = "light", room = "Office" }, brightness = { step = -0.25 } }
+"make the light warm white" = { target = { kind = "light" }, colour = { white = 0.0 } }
+"make the desk lamp brighter" = { target = { device = "Desk lamp" }, brightness = { step = 0.25 } }
