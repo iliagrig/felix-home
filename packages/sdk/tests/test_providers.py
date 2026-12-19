@@ -3,6 +3,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, 
 import pytest
 
 from felix_sdk import (
+    DeviceDriver,
     Embedder,
     LanguageDetector,
     Plugin,
@@ -160,3 +161,13 @@ def test_a_plugin_provides_a_port_once() -> None:
     plugin.provider(letters)
     with pytest.raises(ValueError, match="already provides Embedder"):
         plugin.provider(letters)
+
+
+def test_a_plugin_provides_a_device_driver() -> None:
+    plugin = Plugin("tuya")
+
+    @plugin.provider
+    def driver() -> DeviceDriver:
+        raise NotImplementedError
+
+    assert DeviceDriver in plugin.providers

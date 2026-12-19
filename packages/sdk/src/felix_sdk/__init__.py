@@ -15,6 +15,9 @@ from felix_protocol import (
     Condition,
     CurrentTime,
     DaysUntil,
+    Device,
+    DeviceKind,
+    DeviceState,
     ListedAlarm,
     NoAlarms,
     NoForecast,
@@ -40,6 +43,7 @@ from felix_protocol import (
 )
 from felix_sdk.commands import Command, CommandError
 from felix_sdk.context import Context
+from felix_sdk.devices import DeviceDriver, DeviceUnreachableError
 from felix_sdk.jobs import Job, JobHandler, Jobs
 from felix_sdk.plugin import Plugin
 from felix_sdk.providers import (
@@ -60,6 +64,7 @@ from felix_sdk.providers import (
     Woke,
 )
 from felix_sdk.settings import secret
+from felix_sdk.state import state_dir
 
 __all__ = [
     "SAMPLE_RATE",
@@ -79,6 +84,11 @@ __all__ = [
     "Context",
     "CurrentTime",
     "DaysUntil",
+    "Device",
+    "DeviceDriver",
+    "DeviceKind",
+    "DeviceState",
+    "DeviceUnreachableError",
     "Embedder",
     "Job",
     "JobHandler",
@@ -121,4 +131,5 @@ __all__ = [
     "WhichTimer",
     "Woke",
     "secret",
+    "state_dir",
 ]

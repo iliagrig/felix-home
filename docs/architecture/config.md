@@ -85,7 +85,7 @@ felix config schema > schema.json
 | `.env` | None · python-dotenv · pydantic-settings | python-dotenv (BSD-3-Clause): read from the working directory without touching the process environment; the environment wins |
 | File location | Working directory · XDG · flag | `--config`, else `$XDG_CONFIG_HOME/felix/hub.toml`, the node's `node.toml` ([node](node.md#config)). No file: defaults |
 | Unknown settings | Ignore · error | Error: a typo must not fall back to a default silently |
-| Which plugins run | Listed in config · every installed one | Every installed one; `enabled = false` turns one off ([0002](../adr/0002-microkernel.md)) |
+| Which plugins run | Listed in config · every installed one | Every installed one; `enabled = false` turns one off ([0002](../adr/0002-microkernel.md)). A [device driver](devices.md) runs only where its table is: on two roles it would reach the same devices twice |
 | A plugin's required setting missing | Skip the plugin · stop | Stop and name the setting, as 0009 says |
 | A plugin's key missing from the environment | Stop · the plugin is off, with a warning | Off, with a warning: keys differ per machine, and Felix starts with what it has. What can't run without the plugin stops and names the key |
 | How code gets settings | A global object · asked for by type | By type: a handler sees only its plugin's settings, and tests pass them directly |
