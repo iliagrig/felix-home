@@ -43,6 +43,8 @@ class _Devices(BaseModel, extra="forbid", frozen=True):
     on: tuple[str, ...] = ()
     off: tuple[str, ...] = ()
     kinds: dict[DeviceKind, tuple[str, ...]] = {}
+    places: tuple[str, ...] = ()
+    """Words before a room: «на кухне», "in the kitchen"."""
 
 
 class _WordList(BaseModel, frozen=True):
@@ -88,16 +90,23 @@ class DeviceTargets:
 
     def __init__(self, directory: Traversable, devices: Callable[[], Sequence[Device]]) -> None:
         self._devices = devices
+        lists = _word_lists(directory)
         self._kinds = {
             language: {
-                _stem(language, word): kind for kind, words in lists.kinds.items() for word in words
+                _stem(language, word): kind for kind, words in words.kinds.items() for word in words
             }
-            for language, lists in _word_lists(directory).items()
+            for language, words in lists.items()
+        }
+        self._places = {
+            language: sorted((tuple(_said(place)) for place in words.places), key=len, reverse=True)
+            for language, words in lists.items()
         }
 
     def read(self, text: str, language: str) -> JsonValue | None:
         words = _words(text, language)
         found = self._found(words, language)
+        if self._elsewhere(words, found, language):
+            return None
         devices = {name.name for name in found if not name.room}
         rooms = {name.name for name in found if name.room}
         named = {index for name in found for index in range(name.first, name.last)}
@@ -114,6 +123,22 @@ class DeviceTargets:
         if not devices and len(kinds) == 1:
             return {"kind": str(kinds.pop()), **room}
         return None
+
+    def _elsewhere(self, words: Sequence[_Word], found: Sequence[_Found], language: str) -> bool:
+        """«на кухне» in a home without «Кухня»: the agent asks, rather than the node's room
+        going dark."""
+        starts = {name.first for name in found}
+        said = [word.said for word in words]
+        index = 0
+        while index < len(said):
+            place = next((p for p in self._places.get(language, []) if _at(said, index, p)), None)
+            if place is None:
+                index += 1
+                continue
+            index += len(place)
+            if index not in starts:
+                return True
+        return False
 
     def where(self, text: str, language: str) -> list[tuple[int, int]]:
         """Names and rooms: the matcher hears them as X, so «включи X» fits any lamp."""
@@ -183,6 +208,10 @@ def _says(said: Sequence[str], phrase: Sequence[str], *, together: bool) -> bool
         return any(True for _ in _occurrences(said, phrase))
     words = iter(said)
     return all(word in words for word in phrase)
+
+
+def _at(words: Sequence[str], index: int, phrase: Sequence[str]) -> bool:
+    return tuple(words[index : index + len(phrase)]) == tuple(phrase)
 
 
 def _occurrences(words: Sequence[str], phrase: Sequence[str]) -> Iterator[int]:

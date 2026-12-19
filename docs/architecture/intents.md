@@ -112,7 +112,7 @@ point = ["целых", "целая"]
 ```
 
 - The matcher hears an expression's numbers as X: «сколько будет X плюс X». Numbers outside one stay as said.
-- Device names and rooms are the home's devices' own, matched by their Snowball stems: «люстру» is «Люстра», «в гостиной» is «Гостиная». The matcher hears them as X: «включи X». A kind word, «свет» or «розетки», comes from the word list and means every device of the kind; so does a lamp called «Свет». Two devices, rooms or kinds in one phrase are the agent's.
+- Device names and rooms are the home's devices' own, matched by their Snowball stems: «люстру» is «Люстра», «в гостиной» is «Гостиная». The matcher hears them as X: «включи X». A kind word, «свет» or «розетки», comes from the word list and means every device of the kind; so does a lamp called «Свет». Two devices, rooms or kinds in one phrase are the agent's, and so is a room the home hasn't: «на кухне», after a word from the list's `places`.
 - City, country, month and weekday names come from CLDR, so every language has them. The word list says how a name changes with its case:
 
 ```toml

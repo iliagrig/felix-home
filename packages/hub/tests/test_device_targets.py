@@ -43,10 +43,20 @@ def test_a_target_is_read(language: str, phrase: str, target: JsonValue) -> None
         "включи люстру и гирлянду",  # two devices: the agent's
         "выключи свет на кухне и в спальне",  # two rooms
         "выключи свет и розетки",  # two kinds
+        "выключи свет в прихожей",  # a room the home hasn't
+        "включи люстру на балконе",
     ],
 )
 def test_what_isnt_one_target_is_left_to_the_agent(phrase: str) -> None:
     assert TARGETS.read(phrase, "ru") is None
+
+
+def test_a_room_the_home_hasnt_is_left_to_the_agent_in_english_too() -> None:
+    assert TARGETS.read("turn off the lights in the hallway", "en") is None
+    assert TARGETS.read("turn off the lights in living room", "en") == {
+        "kind": "light",
+        "room": "Living room",
+    }
 
 
 def test_names_and_rooms_are_heard_as_x() -> None:
