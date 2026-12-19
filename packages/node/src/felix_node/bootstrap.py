@@ -20,6 +20,7 @@ from felix_node.application.listening import Listener
 from felix_node.application.waking import Waker
 from felix_protocol import Capability, Hello
 from felix_runtime.config import ConfigError
+from felix_runtime.devices import start_drivers
 from felix_runtime.files import default_path, read_env, read_file, shown
 from felix_runtime.logs import to_stderr
 from felix_runtime.plugins import ENTRY_POINT_GROUP, StartupError, load_plugins
@@ -37,6 +38,7 @@ FILE = "node.toml"
 """The node's config file, without `--config`."""
 JOINED_HUB: Final = "joined-hub.json"
 """Written by `felix-node join`: the hub this node talks to, wherever it runs."""
+AUDIO: Final = frozenset({Capability.AUDIO_IN, Capability.AUDIO_OUT})
 
 
 def read_config(
@@ -105,13 +107,18 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
         without.append(f"{error}; Enter starts a phrase")
     from felix_node.adapters import audio  # noqa: PLC0415 - PortAudio loads only to run
 
+    drivers, failed = start_drivers(plugins, config)
+    without += [f"{name} is off: {reason}" for name, reason in failed.items()]
     _warn(config, *without)
-    hello = Hello(node=config.node.name, capabilities=frozenset(Capability))
+    capabilities = AUDIO | ({Capability.DEVICES} if drivers else set())
+    hello = Hello(node=config.node.name, capabilities=capabilities, room=config.node.room)
     speaker = audio.Speaker()
+    devices = drivers or None
     if joined := read_key(directory() / JOINED_HUB):
-        link = HubLink(lambda: joined, hello, joined=True, speaker=speaker)
+        link = HubLink(lambda: joined, hello, joined=True, speaker=speaker, devices=devices)
     else:
-        link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello, speaker=speaker)
+        find = lambda: read_key(directory() / LOCAL_HUB)  # noqa: E731 - read at each attempt
+        link = HubLink(find, hello, speaker=speaker, devices=devices)
     listener = Listener(vad, pause=config.voice.pause)
     waker = Waker(detector) if detector else None
     linking = asyncio.create_task(link.run())
@@ -135,7 +142,7 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
 
 
 async def _join(config: Config, url: str, code: str) -> None:
-    hello = Hello(node=config.node.name, capabilities=frozenset(Capability))
+    hello = Hello(node=config.node.name, capabilities=AUDIO)
     token = await join(url, code, hello)
     path = directory() / JOINED_HUB
     try:

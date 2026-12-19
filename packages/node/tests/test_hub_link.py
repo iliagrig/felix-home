@@ -4,6 +4,7 @@ import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from http import HTTPStatus
+from typing import Literal
 
 import pytest
 from pydantic import TypeAdapter
@@ -21,16 +22,23 @@ from felix_protocol import (
     Announce,
     AnnounceEnd,
     Capability,
+    Device,
+    DeviceKind,
+    Devices,
+    DeviceSet,
+    DeviceState,
     Hello,
     NodeMessage,
     PhraseEnd,
     PhraseStart,
+    SetDevice,
     Speak,
     TurnEnd,
     Wake,
     Welcome,
 )
 from felix_runtime.state import HubKey
+from felix_sdk import DeviceUnreachableError
 
 AUDIO = b"\x01\x00" * 1600
 TOKEN = "the node's token"
@@ -165,11 +173,32 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(hub_link, name, seconds)
 
 
+class Driver:
+    """Reaches `LAMP`, unless `unreachable`; notes what it set."""
+
+    def __init__(self, *, unreachable: bool = False) -> None:
+        self.unreachable = unreachable
+        self.sets: list[tuple[str, DeviceState]] = []
+
+    async def devices(self) -> list[Device]:
+        return [LAMP]
+
+    async def set(self, device: str, state: DeviceState) -> None:
+        if self.unreachable:
+            raise DeviceUnreachableError("no answer on the LAN")
+        self.sets.append((device, state))
+
+
+LAMP = Device(id="fake:lamp", name="Lamp", kind=DeviceKind.LIGHT)
+
+
 @asynccontextmanager
-async def linked(port: int, speaker: Speaker | None = None) -> AsyncIterator[HubLink]:
+async def linked(
+    port: int, speaker: Speaker | None = None, devices: Driver | None = None
+) -> AsyncIterator[HubLink]:
     """A node linked to the hub at `port`, once it's online; announcements play on `speaker`."""
     hello = Hello(node="mac", capabilities=frozenset(Capability))
-    link = HubLink(at(port), hello, speaker=speaker)
+    link = HubLink(at(port), hello, speaker=speaker, devices=devices)
     running = asyncio.create_task(link.run())
     try:
         await until(lambda: link.online)
@@ -318,6 +347,62 @@ def test_an_announcement_end_without_its_start_breaks_the_protocol(
 
     assert run(ended) == CloseCode.PROTOCOL_ERROR
     assert "the hub broke the protocol: announce_end outside a turn" in capsys.readouterr().err
+
+
+def test_a_node_reports_its_devices_on_each_connection() -> None:
+    hub = Hub()
+
+    async def connect_twice() -> None:
+        async with hub.serving() as port, linked(port, devices=Driver()) as link:
+            await until(lambda: len(hub.got) == 1)
+            await hub.connections[0].close()
+            await until(lambda: len(hub.got) == 2 and link.online)
+
+    run(connect_twice)
+    assert hub.got == [Devices(devices=(LAMP,))] * 2
+
+
+@pytest.mark.parametrize(
+    ("driver", "error"), [(Driver(), None), (Driver(unreachable=True), "unreachable")]
+)
+def test_a_node_sets_a_device_and_says_how_it_went(
+    driver: Driver, error: Literal["unreachable"] | None
+) -> None:
+    hub = Hub()
+    on = DeviceState(on=True)
+
+    async def set_lamp() -> None:
+        async with hub.serving() as port, linked(port, devices=driver):
+            await until(lambda: bool(hub.got))
+            await hub.connections[0].send(
+                SetDevice(request=1, device=LAMP.id, state=on).model_dump_json()
+            )
+            await until(lambda: len(hub.got) == 2)
+
+    run(set_lamp)
+    assert hub.got[1] == DeviceSet(request=1, error=error)
+    assert driver.sets == ([] if error else [(LAMP.id, on)])
+
+
+def test_set_device_to_a_node_without_devices_breaks_the_protocol(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hub = Hub()
+
+    async def set_lamp() -> int | None:
+        async with hub.serving() as port, linked(port):
+            await until(lambda: bool(hub.connections))
+            on = DeviceState(on=True)
+            await hub.connections[0].send(
+                SetDevice(request=1, device=LAMP.id, state=on).model_dump_json()
+            )
+            await hub.connections[0].wait_closed()
+            return hub.connections[0].close_code
+
+    assert run(set_lamp) == CloseCode.PROTOCOL_ERROR
+    assert "the hub broke the protocol: set_device to a node without devices" in (
+        capsys.readouterr().err
+    )
 
 
 async def ends(connection: ServerConnection, message: NodeMessage) -> None:

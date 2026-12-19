@@ -134,6 +134,11 @@ hub → node  {"type": "set_device", "request": 7, "device": "tuya:bf3a…", "st
 node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreachable"
 ```
 
+- `devices` follows each `hello` and replaces what the node reported before.
+- The hub waits 5 s for `device_set`, then counts the device unreachable; a later one is dropped.
+- `set_device` to a node without `devices`, or `device_set` for a request never sent, is a protocol error.
+- The hub keeps the devices in [`devices.json`](node.md#joining). An unreadable one stops the hub, naming the file.
+
 ## Decisions
 
 | Question | Options | Choice, and why |

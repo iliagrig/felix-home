@@ -19,6 +19,7 @@ from felix_hub.application.access import INVITE_FOR, Access
 from felix_hub.application.agent import Agent
 from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
+from felix_hub.application.home import Registry
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
@@ -28,20 +29,28 @@ from felix_protocol import (
     LONGEST_PHRASE,
     SAMPLE_RATE,
     SUBPROTOCOL,
+    Actor,
     Announce,
     AnnounceEnd,
     Capability,
+    Device,
+    DeviceKind,
+    Devices,
+    DeviceSet,
+    DeviceState,
     Hello,
     HubMessage,
     PhraseEnd,
     PhraseStart,
+    SetDevice,
     Speak,
+    Target,
     TurnEnd,
     Wake,
     Welcome,
 )
 from felix_runtime.state import directory
-from felix_sdk import LanguageModel, Plugin, ToolCall, Transcript
+from felix_sdk import LanguageModel, Plugin, SetFailure, ToolCall, Transcript
 from felix_sdk.testing import FakeLanguageModel
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
@@ -117,6 +126,7 @@ class Hub(NamedTuple):
     """The local one: it admits a node by any name."""
     access: Access
     server: NodeServer
+    home: Registry
 
 
 def run[T](
@@ -131,9 +141,10 @@ def run[T](
     async def main() -> T:
         voice = Voice(assistant(model), ears or Ears(), mouth or Mouth())
         access = Access(StateFiles(directory()))
-        server = NodeServer(voice, access)
+        home = Registry()
+        server = NodeServer(voice, access, home)
         async with server.serving("127.0.0.1", 0) as url:
-            hub = Hub(url, access.local_token, access, server)
+            hub = Hub(url, access.local_token, access, server, home)
             return await asyncio.wait_for(test(hub), timeout=5)
 
     return asyncio.run(main())
@@ -757,3 +768,91 @@ def test_a_node_whose_token_is_revoked_is_dropped(
     )
     out = capsys.readouterr().out
     assert "kitchen's token was revoked\nkitchen disconnected\n" in out
+
+
+LAMP = Device(id="tuya:1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT)
+LIVING_ROOM = Hello(node="mac", capabilities=frozenset(Capability), room="Гостиная")
+
+
+async def reaching(hub: Hub, *devices: Device, hello: Hello = LIVING_ROOM) -> ClientConnection:
+    """A node that reaches `devices`, once the hub knows them."""
+    connection = await knock(hub, hub.token)
+    await connection.send(hello.model_dump_json())
+    await connection.send(Devices(devices=devices).model_dump_json())
+    await until(lambda: {d.id for d in devices} <= {d.id for d in hub.home.devices})
+    return connection
+
+
+async def until(done: Callable[[], bool]) -> None:
+    while not done():  # noqa: ASYNC110 - the hub has no event for it
+        await asyncio.sleep(0.01)
+
+
+async def set_lamp(hub: Hub, on: bool = True) -> dict[str, SetFailure]:
+    view = hub.home.of(Actor(node="mac"))
+    return dict(await view.set([LAMP], DeviceState(on=on)))
+
+
+def test_a_node_sets_the_devices_it_reported() -> None:
+    async def lamp(hub: Hub) -> tuple[dict[str, SetFailure], HubMessage, str | None]:
+        async with await reaching(hub, LAMP) as connection:
+            setting = asyncio.create_task(set_lamp(hub))
+            asked = from_hub.validate_json(await connection.recv())
+            assert isinstance(asked, SetDevice)
+            await connection.send(DeviceSet(request=asked.request).model_dump_json())
+            room = [
+                device.room
+                for device in hub.home.of(Actor(node="mac")).find(Target(kind=DeviceKind.LIGHT))
+            ]
+            return await setting, asked, room[0] if room else None
+
+    failed, asked, room = run(lamp)
+    assert failed == {}
+    assert asked == SetDevice(request=1, device="tuya:1", state=DeviceState(on=True))
+    assert room == "Гостиная"
+
+
+def test_a_device_the_node_cant_reach_is_unreachable() -> None:
+    async def lamp(hub: Hub) -> dict[str, SetFailure]:
+        async with await reaching(hub, LAMP) as connection:
+            setting = asyncio.create_task(set_lamp(hub))
+            asked = from_hub.validate_json(await connection.recv())
+            assert isinstance(asked, SetDevice)
+            answer = DeviceSet(request=asked.request, error="unreachable")
+            await connection.send(answer.model_dump_json())
+            return await setting
+
+    assert run(lamp) == {"tuya:1": SetFailure.UNREACHABLE}
+
+
+def test_a_node_that_leaves_mid_set_leaves_it_unreachable_then_offline() -> None:
+    async def lamp(hub: Hub) -> tuple[dict[str, SetFailure], dict[str, SetFailure]]:
+        connection = await reaching(hub, LAMP)
+        setting = asyncio.create_task(set_lamp(hub))
+        await connection.recv()
+        await connection.close()
+        during = await setting
+        await until(lambda: "mac" not in hub.server.connected)
+        return during, await set_lamp(hub)
+
+    assert run(lamp) == ({"tuya:1": SetFailure.UNREACHABLE}, {"tuya:1": SetFailure.OFFLINE})
+
+
+def test_a_late_answer_is_let_go_and_a_made_up_one_breaks_the_protocol() -> None:
+    async def lamp(hub: Hub) -> tuple[int | None, str | None]:
+        connection = await reaching(hub, LAMP)
+        await connection.send(DeviceSet(request=7).model_dump_json())
+        return await closed(connection)
+
+    assert run(lamp) == (CloseCode.PROTOCOL_ERROR, "device_set 7 answers no set_device")
+
+
+def test_devices_need_the_capability() -> None:
+    async def lamp(hub: Hub) -> tuple[int | None, str | None]:
+        hello = Hello(node="mac", capabilities=frozenset({Capability.AUDIO_IN}))
+        connection = await knock(hub, hub.token)
+        await connection.send(hello.model_dump_json())
+        await connection.send(Devices(devices=(LAMP,)).model_dump_json())
+        return await closed(connection)
+
+    assert run(lamp) == (CloseCode.PROTOCOL_ERROR, "devices without the devices capability")

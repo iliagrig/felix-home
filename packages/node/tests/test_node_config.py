@@ -8,9 +8,10 @@ from felix_node.application.config import load
 from felix_runtime.config import ConfigError
 
 
-def test_a_file_names_the_node_and_its_pause() -> None:
-    loaded = load([], {"node": {"name": "kitchen"}, "voice": {"pause": 0.8}}, {})
-    assert (loaded.node.name, loaded.voice.pause) == ("kitchen", 0.8)
+def test_a_file_names_the_node_its_room_and_its_pause() -> None:
+    node = {"name": "kitchen", "room": "Кухня"}
+    loaded = load([], {"node": node, "voice": {"pause": 0.8}}, {})
+    assert (loaded.node.name, loaded.node.room, loaded.voice.pause) == ("kitchen", "Кухня", 0.8)
 
 
 def test_without_a_file_the_node_is_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -34,6 +35,7 @@ def test_any_computers_name_makes_a_node_name(
     [
         ({"node": {"name": "Kitchen"}}, "node.name: string should match pattern"),
         ({"node": {"hub": "ws://127.0.0.1:8765"}}, "node.hub: unknown setting"),
+        ({"node": {"room": ""}}, "node.room: string should have at least 1 character"),
         ({"voice": {"pause": 500}}, "voice.pause: input should be less than or equal to 5"),
         ({"hub": {"listen": "127.0.0.1:8765"}}, "hub: unknown setting"),
         ({"version": 2}, "version: this node reads version 1, not 2"),

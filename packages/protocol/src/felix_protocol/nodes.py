@@ -8,6 +8,8 @@ from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, Field
 
+from felix_protocol.devices import Device, DeviceState
+
 SUBPROTOCOL: Final = "felix.v1"
 SAMPLE_RATE: Final = 16_000
 """Of a phrase's audio."""
@@ -27,6 +29,8 @@ class Capability(StrEnum):
     """Sends phrases."""
     AUDIO_OUT = "audio_out"
     """Plays answers."""
+    DEVICES = "devices"
+    """Reaches devices: reports them, sets them. See docs/architecture/devices.md."""
 
 
 class Hello(BaseModel, frozen=True):
@@ -35,6 +39,10 @@ class Hello(BaseModel, frozen=True):
     type: Literal["hello"] = "hello"
     node: NodeName
     capabilities: frozenset[Capability]
+    room: str | None = Field(
+        default=None, min_length=1, exclude_if=lambda room: room is None, examples=["Гостиная"]
+    )
+    """Where the node is, as the devices' rooms are named: «выключи свет» said here means it."""
 
 
 class Wake(BaseModel, frozen=True):
@@ -102,7 +110,34 @@ class Welcome(BaseModel, frozen=True):
     token: str = Field(min_length=1)
 
 
-type NodeMessage = Annotated[Hello | PhraseStart | PhraseEnd, Field(discriminator="type")]
+class Devices(BaseModel, frozen=True):
+    """What the node's drivers reach, after each hello: the hub forgets what it sent before."""
+
+    type: Literal["devices"] = "devices"
+    devices: tuple[Device, ...]
+
+
+class SetDevice(BaseModel, frozen=True):
+    """Set a device the node reported: `device_set` answers."""
+
+    type: Literal["set_device"] = "set_device"
+    request: int = Field(ge=1)
+    """The hub's count of its requests on this connection."""
+    device: str
+    state: DeviceState
+
+
+class DeviceSet(BaseModel, frozen=True):
+    """Once the device reports the state; or why it didn't."""
+
+    type: Literal["device_set"] = "device_set"
+    request: int = Field(ge=1)
+    error: Literal["unreachable"] | None = None
+
+
+type NodeMessage = Annotated[
+    Hello | PhraseStart | PhraseEnd | Devices | DeviceSet, Field(discriminator="type")
+]
 type HubMessage = Annotated[
-    Speak | TurnEnd | Announce | AnnounceEnd | Welcome, Field(discriminator="type")
+    Speak | TurnEnd | Announce | AnnounceEnd | Welcome | SetDevice, Field(discriminator="type")
 ]

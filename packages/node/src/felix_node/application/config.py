@@ -24,6 +24,12 @@ class NodeConfig(BaseModel, extra="forbid", frozen=True):
         default_factory=this_computer,
         description="What the hub calls this node; default: this computer's name",
     )
+    room: str | None = Field(
+        default=None,
+        min_length=1,
+        description="The room it's in, as the devices' app names it: «выключи свет» said here "
+        "means this room",
+    )
 
 
 class VoiceConfig(BaseModel, extra="forbid", frozen=True):
