@@ -1,10 +1,13 @@
 """Devices: lights, plugs and switches, through whichever driver reaches them. See
 docs/architecture/devices.md."""
 
+from collections.abc import Mapping, Sequence
+
 from pydantic import BaseModel
 
 from felix_sdk import (
     Context,
+    Device,
     DeviceFailure,
     DeviceKind,
     DevicesOffline,
@@ -60,9 +63,16 @@ async def switch(
     if not devices:
         return NoDevices()
     failed = await ctx.home.set(devices, DeviceState(on=args.on))
+    return _failure(devices, failed) or DevicesSwitched(on=args.on, count=len(devices))
+
+
+def _failure(
+    devices: Sequence[Device], failed: Mapping[str, DeviceFailure]
+) -> DeviceUnreachable | DevicesOffline | None:
+    """Of the first device that failed: whether it's away, or names it."""
     first = next((device for device in devices if device.id in failed), None)
     if first is None:
-        return DevicesSwitched(on=args.on, count=len(devices))
+        return None
     if failed[first.id] is DeviceFailure.OFFLINE:
         return DevicesOffline()
     return DeviceUnreachable(name=first.name)

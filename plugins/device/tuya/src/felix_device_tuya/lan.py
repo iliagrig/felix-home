@@ -6,7 +6,8 @@ import json
 import logging
 import socket
 import time
-from typing import Final, NamedTuple
+from collections.abc import Callable
+from typing import Any, Final, NamedTuple
 
 import tinytuya
 
@@ -80,10 +81,13 @@ class Lan:
 
     async def set(self, device: LinkedDevice, found: Found, on: bool) -> None:
         """Returns once the device answers; raises LanError."""
-        await asyncio.to_thread(_set, device, found, on)
+        await asyncio.to_thread(_ask, device, found, lambda tuya: tuya.set_value(device.dp, on))
 
 
-def _set(device: LinkedDevice, found: Found, on: bool) -> None:
+def _ask(
+    device: LinkedDevice, found: Found, request: Callable[[tinytuya.Device], object]
+) -> dict[str, Any]:
+    """Over a connection of its own: some devices take one at a time."""
     tuya = tinytuya.Device(
         device.id,
         address=found.ip,
@@ -95,13 +99,16 @@ def _set(device: LinkedDevice, found: Found, on: bool) -> None:
         send_retry_limit=0,
     )
     try:
-        answer = tuya.set_value(device.dp, on)
+        answer = request(tuya)
     except Exception as error:  # tinytuya raises whatever its socket and parsing hit
         raise LanError(f"{found.ip}: {type(error).__name__}: {error}") from error
     finally:
         tuya.close()
-    if isinstance(answer, dict) and "Error" in answer:
+    if not isinstance(answer, dict):
+        return {}
+    if "Error" in answer:
         raise LanError(f"{found.ip}: {answer['Error']}")
+    return answer
 
 
 class _Listener(asyncio.DatagramProtocol):

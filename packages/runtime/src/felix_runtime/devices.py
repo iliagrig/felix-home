@@ -33,9 +33,7 @@ class Drivers:
 
     async def set(self, device: str, state: DeviceState) -> None:
         """Raises DeviceUnreachableError, also for a device no driver has."""
-        name, _, own = device.partition(":")
-        if (driver := self._drivers.get(name)) is None or not own:
-            raise DeviceUnreachableError(f"no driver has {device}")
+        name, own, driver = self._driver(device)
         try:
             await driver.set(own, state)
         except DeviceUnreachableError:
@@ -43,6 +41,12 @@ class Drivers:
         except Exception as error:
             log.exception("%s: setting %s crashed", name, own)
             raise DeviceUnreachableError(f"{name} crashed setting {own}") from error
+
+    def _driver(self, device: str) -> tuple[str, str, DeviceDriver]:
+        name, _, own = device.partition(":")
+        if (driver := self._drivers.get(name)) is None or not own:
+            raise DeviceUnreachableError(f"no driver has {device}")
+        return name, own, driver
 
 
 def start_drivers(plugins: Sequence[Plugin], config: Config) -> tuple[Drivers, dict[str, str]]:
