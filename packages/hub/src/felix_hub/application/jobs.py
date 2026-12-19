@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, BaseModel, JsonValue
 
 from felix_hub.application.assistant import Answer
 from felix_hub.application.commands import CommandRegistry, TurnContext
+from felix_hub.application.home import Registry
 from felix_hub.application.replies import KINDS, Replies
 from felix_protocol import Actor, Failed, Reply, Succeeded
 from felix_sdk import Job, JobHandler
@@ -86,12 +87,14 @@ class Jobs:
         handlers: CommandRegistry | None = None,
         *,
         grace: float = GRACE,
+        home: Registry | None = None,
     ) -> None:
         """`handlers`: the plugins' `@plugin.job`s, by `<plugin>.<function>`."""
         self._store = store
         self._replies = replies
         self._handlers = handlers or CommandRegistry(())
         self._grace = grace
+        self._home = home or Registry()
         self._jobs = {job.id: job for job in store.load()}
         self._due: set[str] = set()
         """Those being said: they can't be cancelled any more."""
@@ -230,7 +233,7 @@ class Jobs:
         if job.run is None:
             return self._replies.outcome(Succeeded(result=job.announce), job.language)
         jobs = self.of(job.plugin, job.actor, job.language)
-        context = TurnContext(job.actor, jobs, self._replies.zone)
+        context = TurnContext(job.actor, jobs, self._replies.zone, self._home.of(job.actor))
         outcome = await self._handlers.invoke(job.run, job.args, context)
         if isinstance(outcome, Failed):
             log.warning("%s: %s failed, so its job says nothing", job.actor.node, job.run)

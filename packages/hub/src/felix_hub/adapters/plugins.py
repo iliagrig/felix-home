@@ -12,6 +12,7 @@ from felix_runtime.plugins import (
     require_provider,
 )
 from felix_sdk import (
+    DeviceDriver,
     Embedder,
     LanguageDetector,
     LanguageModel,
@@ -20,8 +21,11 @@ from felix_sdk import (
     TextToSpeech,
 )
 
-PORTS: Final = frozenset({Embedder, LanguageDetector, LanguageModel, SpeechToText, TextToSpeech})
-"""The ports the hub uses: a plugin that provides only others runs on the node."""
+PORTS: Final = frozenset(
+    {DeviceDriver, Embedder, LanguageDetector, LanguageModel, SpeechToText, TextToSpeech}
+)
+"""The ports the hub uses: a plugin that provides only others runs on the node. Drivers run on
+either, where the config names them."""
 
 
 def choose_embedder(plugins: Sequence[Plugin], config: Config) -> Chosen:

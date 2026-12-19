@@ -2,6 +2,7 @@ from datetime import tzinfo
 from typing import Protocol
 
 from felix_protocol import Actor
+from felix_sdk.devices import Home
 from felix_sdk.jobs import Jobs
 
 
@@ -20,4 +21,9 @@ class Context(Protocol):
     @property
     def zone(self) -> tzinfo:
         """The home's time zone: today is `datetime.now(ctx.zone).date()`."""
+        ...
+
+    @property
+    def home(self) -> Home:
+        """The home's devices: docs/architecture/devices.md."""
         ...

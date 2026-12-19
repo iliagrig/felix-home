@@ -47,6 +47,7 @@ def test_felix_answers_each_line_in_its_language(tmp_path: Path) -> None:
         "таймер на час": r"Засекаю 1 час\.",
         "отмени таймер": r"Отменил таймер на 1 час\.",
         "включи Imagine Dragons": r"Не понимаю\.",  # noqa: RUF001 - Russian
+        "выключи свет": r"Не нашёл таких устройств\.",  # noqa: RUF001 - no driver in its file
     }
     chat = felix(tmp_path, "chat", phrases=list(phrases))
     assert re.fullmatch("\n".join(phrases.values()) + "\n", chat.stdout)

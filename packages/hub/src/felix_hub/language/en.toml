@@ -65,3 +65,13 @@ friday = ["fridays", "every friday"]
 saturday = ["saturdays", "every saturday"]
 sunday = ["sundays", "every sunday"]
 and = ["and"]  # "every Monday and Wednesday": a weekday's name after one
+
+# Devices: "turn off the kitchen lights". Names and rooms are the devices' own, in any form;
+# a kind word means every device of that kind. "switch" is a verb here, so no kind.
+[devices]
+on = ["turn on", "switch on", "power on"]
+off = ["turn off", "switch off", "shut off", "power off"]
+
+[devices.kinds]
+light = ["light", "lamp", "lighting"]
+plug = ["plug", "socket", "outlet"]

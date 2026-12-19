@@ -16,6 +16,7 @@ dependencies = [
     "felix-sdk",
     "pydantic>=2.14.4",
     "websockets>=17.4",
+    "snowballstemmer>=3.2.1",
 ]
 
 [project.scripts]

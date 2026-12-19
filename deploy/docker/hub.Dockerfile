@@ -11,6 +11,7 @@ ARG PACKAGES="\
     --package felix-skill-alarms \
     --package felix-skill-calculator \
     --package felix-skill-clock \
+    --package felix-skill-devices \
     --package felix-skill-timers \
     --package felix-skill-weather \
     --package felix-stt-gladia \

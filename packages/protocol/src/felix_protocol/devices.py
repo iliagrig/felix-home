@@ -1,8 +1,9 @@
 """Devices at home, as drivers report them. See docs/architecture/devices.md."""
 
 from enum import StrEnum
+from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class DeviceKind(StrEnum):
@@ -28,3 +29,41 @@ class DeviceState(BaseModel, frozen=True):
     """What to set; None leaves it as it is."""
 
     on: bool | None = None
+
+
+class Target(BaseModel, frozen=True):
+    """The devices a phrase names: one by its name, or every one of a kind. In `room`, else in
+    the caller's node's room, else in the whole home."""
+
+    device: str | None = Field(
+        default=None, description="A device's name, as `devices.known` lists it"
+    )
+    room: str | None = Field(default=None, description="A room's name, as `devices.known` lists it")
+    kind: DeviceKind | None = Field(default=None, description="Every device of this kind")
+
+    @model_validator(mode="after")
+    def _names_some(self) -> Target:
+        if (self.device is None) == (self.kind is None):
+            raise ValueError("a device or a kind, not both")
+        return self
+
+
+DeviceTarget = Annotated[
+    Target,
+    Field(
+        # For an LLM, which writes it from its JSON Schema: docs/architecture/agent.md#prompt
+        description="A device by its name, or a kind of device; a room, if named",
+        json_schema_extra={"format": "device_target"},
+    ),
+]
+"""«люстру» is a device, «свет на кухне» a kind in a room. See
+docs/architecture/intents.md#arguments."""
+
+OnOff = Annotated[
+    bool,
+    Field(
+        description="True to turn on, false to turn off",
+        json_schema_extra={"format": "on_off"},
+    ),
+]
+"""«включи» or «выключи»."""

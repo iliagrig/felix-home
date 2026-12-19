@@ -12,6 +12,7 @@ import pytest
 from pydantic import JsonValue
 
 from felix_hub.adapters.dates import Dates
+from felix_hub.adapters.device_targets import DeviceTargets, OnOffWords
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.plugins import start_embedder
@@ -21,6 +22,7 @@ from felix_hub.adapters.zones import Zones
 from felix_hub.application.arguments import Arguments
 from felix_hub.application.config import load
 from felix_hub.application.intents import SemanticMatcher
+from felix_protocol import Device, DeviceKind
 from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 from felix_sdk import Embedder
 
@@ -29,6 +31,16 @@ HERE = Path(__file__).parent
 LANGUAGES = sorted(path.stem for path in HERE.glob("*.toml"))
 TODAY = date(2026, 12, 17)
 """Dates in the eval files are read as on this Thursday."""
+DEVICES = (
+    Device(id="tuya:1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT),
+    Device(id="tuya:2", name="Лента", room="Гостиная", kind=DeviceKind.LIGHT),
+    Device(id="tuya:3", name="Свет", room="Кухня", kind=DeviceKind.LIGHT),
+    Device(id="tuya:4", name="Гирлянда", room="Гостиная", kind=DeviceKind.PLUG),
+    Device(id="tuya:5", name="Чайник", room="Кухня", kind=DeviceKind.PLUG),
+    Device(id="hue:1", name="Desk lamp", room="Office", kind=DeviceKind.LIGHT),
+    Device(id="hue:2", name="Fan", room="Bedroom", kind=DeviceKind.PLUG),
+)
+"""The home device phrases in the eval files name."""
 
 
 @pytest.fixture(scope="module")
@@ -48,6 +60,8 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
             "weekdays": Weekdays(words),
             "zoneinfo": Zones(words),
             "arithmetic": Expressions(words),
+            "device_target": DeviceTargets(words, lambda: DEVICES),
+            "on_off": OnOffWords(words),
         }
     )
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments, languages=LANGUAGES))

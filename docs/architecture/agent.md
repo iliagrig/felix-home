@@ -12,8 +12,8 @@ $ uv run felix chat
 Лев Толстой.                   # the agent, in words
 > поставь таймер на 10 минут и скажи, какая завтра погода
 Поставил таймер на 10 минут. Завтра от −2 до +3, облачно.   # the agent: two commands
-> включи свет на кухне
-Светом я пока не управляю.     # the agent: no command fits
+> включи музыку
+Музыку я пока не включаю.      # the agent: no command fits
 ```
 
 By voice, the hub logs when the first sentence was ready:

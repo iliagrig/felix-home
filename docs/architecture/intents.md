@@ -70,6 +70,8 @@ flowchart LR
 | `time` | `"format": "time"` | «в 7 утра», «на 7:30», «в половине восьмого», «без пятнадцати семь», «в 2 дня», "at 7 am", "half past six" |
 | `TwelveHour` | `"format": "twelve_hour"` | Beside a `time`: true for «в 7», as it may be 19:00; false for «в 7 утра» or «в 19:00» |
 | `Weekdays` | `"format": "weekdays"` | «по будням», «каждый день», «по понедельникам и средам», "every Monday and Wednesday"; not «в понедельник», which is a date |
+| `DeviceTarget` | `"format": "device_target"` | «люстру», «настольную лампу», «свет на кухне», «все розетки», "the desk lamp", "the lights in the office": [devices](devices.md) |
+| `OnOff` | `"format": "on_off"` | «включи», «зажги» as true; «выключи», «погаси» as false; "turn the lamp off" |
 
 - The parser reads the turn's language. Numbers in words come from number-parser; units and fractions, from the language's word list beside its pack:
 
@@ -110,6 +112,7 @@ point = ["целых", "целая"]
 ```
 
 - The matcher hears an expression's numbers as X: «сколько будет X плюс X». Numbers outside one stay as said.
+- Device names and rooms are the home's devices' own, matched by their Snowball stems: «люстру» is «Люстра», «в гостиной» is «Гостиная». The matcher hears them as X: «включи X». A kind word, «свет» or «розетки», comes from the word list and means every device of the kind; so does a lamp called «Свет». Two devices, rooms or kinds in one phrase are the agent's.
 - City, country, month and weekday names come from CLDR, so every language has them. The word list says how a name changes with its case:
 
 ```toml
@@ -253,7 +256,7 @@ none = ["таймер на час", "который час в Урюпинске
 | Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date or an expression takes about 1 ms, a place 0.6 ms; dateparser adds 0.5 s to the start |
 | Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong command or argument fails, hits are reported. Each parser on tables of phrases in `en` and `ru`. End to end in `en` and `ru`. CI caches the model |
-| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta`, `date`, `ZoneInfo` or `Arithmetic` is read from the phrase. Providers: one factory with the port as return annotation |
+| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed as in [the table](#arguments) is read from the phrase. Providers: one factory with the port as return annotation |
 
 ## Out of scope
 

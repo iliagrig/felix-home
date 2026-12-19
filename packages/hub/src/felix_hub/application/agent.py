@@ -14,6 +14,7 @@ from pydantic import BaseModel, JsonValue, ValidationError
 
 from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
 from felix_hub.application.conversation import Exchange
+from felix_hub.application.home import Registry
 from felix_hub.application.replies import reply_kind
 from felix_protocol import Actor, CommandSpec, Failed, JsonSchema, Outcome, Succeeded
 from felix_sdk import LanguageModel, Message, Replay, Tool, ToolCall, ToolResult
@@ -214,19 +215,22 @@ class Agent:
     `zone` gives the home's zone at the moment of the turn, so DST is right.
     """
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - what a command needs, then the clock for tests
         self,
         model: LanguageModel,
         commands: CommandRegistry,
         jobs: Scheduler,
         zone: Callable[[], tzinfo],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        *,
+        home: Registry | None = None,
     ) -> None:
         self._model = model
         self._commands = commands
         self._jobs = jobs
         self._zone = zone
         self._now = now
+        self._home = home or Registry()
         self._tools = [*tools_of(commands.specs), IGNORE]
 
     async def run(
@@ -329,7 +333,8 @@ class Agent:
     async def _invoke(self, call: ToolCall, actor: Actor, language: str) -> Outcome:
         name = command_name(call.name)
         plugin, _, _ = name.partition(".")
-        context = TurnContext(actor, self._jobs.of(plugin, actor, language), self._zone())
+        jobs = self._jobs.of(plugin, actor, language)
+        context = TurnContext(actor, jobs, self._zone(), self._home.of(actor))
         return await self._commands.invoke(name, call.args, context)
 
     def _result(self, call: ToolCall, outcome: Outcome) -> ToolResult:

@@ -28,8 +28,12 @@ from felix_protocol import (
     CannotCalculate,
     CurrentTime,
     DaysUntil,
+    DevicesOffline,
+    DevicesSwitched,
+    DeviceUnreachable,
     ListedAlarm,
     NoAlarms,
+    NoDevices,
     NoForecast,
     NoSuchAlarm,
     NoSuchTimer,
@@ -85,6 +89,10 @@ SAMPLES: dict[type[Reply], Reply] = {
     SoonestAlarmCancelled: SoonestAlarmCancelled(at=TOMORROW_AT_7),
     NoSuchAlarm: NoSuchAlarm(time=time(7)),
     WhichAlarm: WhichAlarm(),
+    DevicesSwitched: DevicesSwitched(on=True, count=2),
+    DeviceUnreachable: DeviceUnreachable(name="Люстра"),
+    DevicesOffline: DevicesOffline(),
+    NoDevices: NoDevices(),
 }
 
 

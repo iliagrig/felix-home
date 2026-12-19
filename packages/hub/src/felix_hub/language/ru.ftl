@@ -103,6 +103,20 @@ soonest_alarm_cancelled = Отменил ближайший будильник {
     }, { DATETIME($at, timeStyle: "short") }.
 no_such_alarm = Будильника на { $time } нет.
 which_alarm = Будильников несколько: скажите, на какое время тот, что отменить.
+devices_switched = { $on ->
+        [true] Включил
+       *[false] Выключил
+    }{ $count ->
+        [1] {""}
+       *[other] {" "}{ $count } { $count ->
+            [one] устройство
+            [few] устройства
+           *[many] устройств
+        }
+    }.
+device_unreachable = { $name } не отвечает.
+devices_offline = Устройства дома сейчас недоступны.
+no_devices = Не нашёл таких устройств.
 
 ## For EXPRESSION: $a and $b as said
 

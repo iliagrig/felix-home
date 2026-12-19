@@ -230,6 +230,33 @@ class WhichAlarm(Reply, frozen=True):
     kind: Literal["which_alarm"] = "which_alarm"
 
 
+class DevicesSwitched(Reply, frozen=True):
+    """`count` devices are turned on or off: the user just named them, so the reply needn't."""
+
+    kind: Literal["devices_switched"] = "devices_switched"
+    on: bool
+    count: int = Field(ge=1)
+
+
+class DeviceUnreachable(Reply, frozen=True):
+    """The device `name`d as its app has it didn't answer: the first of those that didn't."""
+
+    kind: Literal["device_unreachable"] = "device_unreachable"
+    name: str = Field(min_length=1)
+
+
+class DevicesOffline(Reply, frozen=True):
+    """The node that reaches the devices isn't connected."""
+
+    kind: Literal["devices_offline"] = "devices_offline"
+
+
+class NoDevices(Reply, frozen=True):
+    """No device is called that, or none of that kind is in the room."""
+
+    kind: Literal["no_devices"] = "no_devices"
+
+
 REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     CurrentTime,
     TimeIn,
@@ -257,4 +284,8 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     SoonestAlarmCancelled,
     NoSuchAlarm,
     WhichAlarm,
+    DevicesSwitched,
+    DeviceUnreachable,
+    DevicesOffline,
+    NoDevices,
 )
