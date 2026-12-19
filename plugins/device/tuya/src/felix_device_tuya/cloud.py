@@ -2,13 +2,14 @@
 thread."""
 
 import asyncio
+import json
 import logging
 from collections.abc import Callable
 from typing import Any, Final
 
 from tuya_sharing import CustomerDevice, Manager, SharingTokenListener
 
-from felix_device_tuya.linked import LinkedDevice, Session
+from felix_device_tuya.linked import LinkedDevice, Point, Session
 from felix_sdk import DeviceKind
 
 log = logging.getLogger(__name__)
@@ -27,6 +28,13 @@ DETAIL: Final = "/v1.0/m/life/ha/devices/detail"
 """A device's details, its status among them, as the sharing SDK asks for them."""
 SWITCHES: Final = ("switch_led", "switch_1", "switch")
 """On/off data points, the first a device has."""
+LIGHT: Final = {
+    "mode": ("work_mode",),
+    "brightness": ("bright_value_v2", "bright_value"),
+    "white": ("temp_value_v2", "temp_value"),
+    "colour": ("colour_data_v2", "colour_data"),
+}
+"""A light's other data points, the first of each it has: bulbs have `_v2`, strips not."""
 
 
 class CloudError(Exception):
@@ -53,9 +61,10 @@ class Cloud:
         async with self._lock:
             return await asyncio.to_thread(self._devices)
 
-    async def send(self, device: str, code: str, value: object) -> None:
+    async def send(self, device: str, values: dict[str, object]) -> None:
+        """By code, all at once."""
         async with self._lock:
-            await asyncio.to_thread(self._send, device, code, value)
+            await asyncio.to_thread(self._send, device, values)
 
     async def status(self, device: str) -> dict[str, object]:
         """Its data points by code, as it last reported them to the cloud."""
@@ -80,13 +89,12 @@ class Cloud:
                     left_out.append(f"{raw.name}: {why}")
         return linked, left_out
 
-    def _send(self, device: str, code: str, value: object) -> None:
+    def _send(self, device: str, values: dict[str, object]) -> None:
         path = f"/v1.1/m/thing/{device}/commands"
+        commands = [{"code": code, "value": value} for code, value in values.items()]
         try:
             # Not the SDK's send_commands: it drops a repeat within 10 s, and returns nothing.
-            response = self._manager.customer_api.post(
-                path, None, {"commands": [{"code": code, "value": value}]}
-            )
+            response = self._manager.customer_api.post(path, None, {"commands": commands})
         except Exception as error:  # the SDK raises whatever its parsing hits
             raise CloudError(_why(error)) from error
         if not response or response.get("result") is False:
@@ -120,7 +128,13 @@ def from_cloud(device: CustomerDevice, room: str | None) -> LinkedDevice | str:
     local = {
         str(strategy.get("status_code")): int(dp)
         for dp, strategy in (device.local_strategy or {}).items()
+        if device.support_local and not device.sub
     }
+    points = (
+        {role: _point(device, codes, local) for role, codes in LIGHT.items()}
+        if kind is DeviceKind.LIGHT
+        else {}
+    )
     return LinkedDevice(
         id=device.id,
         name=device.name,
@@ -128,8 +142,25 @@ def from_cloud(device: CustomerDevice, room: str | None) -> LinkedDevice | str:
         kind=kind,
         local_key=device.local_key or "",
         switch=switch,
-        dp=local.get(switch) if device.support_local and not device.sub else None,
+        dp=local.get(switch),
+        **points,
     )
+
+
+def _point(device: CustomerDevice, codes: tuple[str, ...], local: dict[str, int]) -> Point | None:
+    """The first of `codes` the device takes, with its range; None if it takes none, or lists
+    a range Felix can't read."""
+    functions = device.function or {}
+    if (code := next((code for code in codes if code in functions), None)) is None:
+        return None
+    try:
+        spec = json.loads(functions[code].values or "{}")
+        scale = spec.get("s", spec)  # a colour: its saturation and value
+        low, high = int(scale.get("min", 0)), int(scale.get("max", 0))
+    except (AttributeError, TypeError, ValueError) as error:
+        log.info("%s: %s left out: its range %s", device.name, code, _why(error))
+        return None
+    return Point(code=code, dp=local.get(code), low=low, high=high)
 
 
 class _TokenListener(SharingTokenListener):  # type: ignore[misc] # the SDK has no types

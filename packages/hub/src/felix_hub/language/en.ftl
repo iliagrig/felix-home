@@ -109,6 +109,9 @@ devices_state = { COUNT($on) ->
         }.
        *[other] Yes: { NAMES($on) }.
     }
+devices_adjusted = Done.
+cant_adjust = { $name } can't do that.
+which_device = Nothing's on. Which light?
 device_unreachable = { $name } isn't answering.
 devices_offline = I can't reach the devices at home right now.
 no_devices = I found no such devices.

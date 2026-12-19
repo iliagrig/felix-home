@@ -76,3 +76,26 @@ places = ["in the", "in"]  # before a room: "in the kitchen"
 [devices.kinds]
 light = ["light", "lamp", "lighting"]
 plug = ["plug", "socket", "outlet"]
+
+[devices.brightness]
+said = ["brightness"]  # before a number: "brightness 30"
+percent = ["percent"]  # after one: "30 percent"
+full = ["full brightness", "maximum", "brightest"]
+least = ["minimum", "dimmest"]
+up = ["brighter", "brighten"]
+down = ["dimmer", "darker", "dim"]
+
+[devices.colours]
+red = ["red"]
+orange = ["orange"]
+yellow = ["yellow"]
+green = ["green"]
+cyan = ["cyan"]  # not "light blue", the words of "make the lights blue"
+blue = ["blue"]
+purple = ["purple", "violet"]
+pink = ["pink"]
+
+[devices.whites]
+warm = ["warm"]
+neutral = ["white", "neutral"]
+cold = ["cold", "cool"]

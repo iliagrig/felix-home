@@ -99,7 +99,7 @@ sequenceDiagram
 | Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard |
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
-| Light | `work_mode`, then `bright_value`, `temp_value` or `colour_data`, `_v2` or not, scaled to the ranges the cloud lists per device, such as 10–1000. In colour mode, brightness is the colour's value. On the LAN, through tinytuya's `BulbDevice`, which knows Tuya's three bulb layouts and their colour encodings |
+| Light | `work_mode`, then `bright_value`, `temp_value` or `colour_data`, `_v2` or not, scaled to the ranges the cloud lists per device, such as 10–1000; all in one message. In colour mode, brightness is the colour's value. The cloud takes a colour as JSON, the LAN as hex, through tinytuya's `BulbDevice` encoders: 12 digits for 0–1000 ranges, 14 for 0–255 |
 | State | `status()` on the LAN, else the status the device last reported to the cloud, in ~0.1 s; the same fallback as a set |
 | Fall back | No answer within 1 s a step, connecting or answering; a device not heard; one without local control, such as one asleep on a battery or behind a gateway: the cloud, if `cloud` is on. A device that failed on the LAN goes straight to the cloud for 10 minutes |
 | Refresh | At each start, if the cloud answers within 30 s: names, rooms and keys changed in the app. Re-pairing a device changes its key |
@@ -175,13 +175,16 @@ Slice 2 adds two commands. Brightness and colour share one, as on and off do:
 
 ```python
 class Adjust(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"minProperties": 2})  # a change, else the agent's
+
     target: DeviceTarget
     brightness: Brightness | None = None  # «30 процентов», «на полную», «ярче», «приглуши»
-    colour: Shade | None = None           # «синим», «тёплый», «холодный белый»
+    colour: Shade | None = None  # «синим», «тёплый», «холодный белый»
 
 
-@plugin.command(examples=["сделай X синим", "яркость X 30 процентов", "сделай свет теплее", …])
-async def adjust(args: Adjust, ctx: Context) -> DevicesAdjusted | CantAdjust | …: ...
+@plugin.command(examples=["сделай X синим", "яркость X 30 процентов", "сделай X ярче", …])
+async def adjust(args: Adjust, ctx: Context) -> DevicesAdjusted | CantAdjust | WhichDevice | …:
+    ...  # reads the states first: a step goes from the brightness shown, a colour keeps it
 
 
 @plugin.command(examples=["горит ли свет на X", "is the X on", …])
@@ -190,8 +193,10 @@ async def state(args: Ask, ctx: Context) -> DevicesState: ...  # names of those 
 
 | Type | JSON Schema | Reads |
 |---|---|---|
-| `Brightness` | `"format": "brightness"` | «30 процентов», «на полную», «максимальная», «на минимум» as a level; «ярче», «темнее», «приглуши» as a step of 25 points. The rest, «яркость две трети», is the agent's |
-| `Shade` | `"format": "shade"` | A colour from the word list, «красный», «синим», as a hue; «тёплый», «белый», «холодный» as white |
+| `Brightness`, a `BrightnessChange` | `"format": "brightness"` | «30 процентов», «на полную», «максимальная», «на минимум» as a `level`; «ярче», «темнее», «приглуши» as a `step` of 25 points. The rest, «яркость две трети», is the agent's |
+| `Shade`, a `Tone` | `"format": "shade"` | A colour from the word list, «красный», «синим», as a hue; «тёплый», «белый», «холодный» as a `white`. «тёплый белый» is warm |
+
+The matcher hears a level as X and any colour as blue: «яркость X 30 процентов» fits 40, «сделай X синим» fits red ([intents](intents.md#arguments)). Whites it hears as said: they are weather words too, «холодно», "how cold is it".
 
 `devices.known` lists names, rooms, kinds and features for the [agent](agent.md); it has no examples, so phrases never match it. The agent sets any colour by hue, «бирюзовый» too, through `devices.adjust`, and reads the state through `devices.state`.
 
@@ -231,6 +236,7 @@ node → hub  {"type": "device_got", "request": 8, "state": {"on": true}}   # or
 | A light that's off, told a colour or brightness | Stays off · turns on | Turns on, already blue: «сделай кровать синей» means to see blue |
 | A kind, «сделай свет синим», «яркость 30 процентов» | Every light · those on · ask | Those on, as the user sees them; their states are read first, at once. None on: the only one that can, turned on; several, Felix asks, «Ничего не горит. Какой свет?», and the agent takes the answer as a follow-up, with the conversation ([agent](agent.md#conversation)) |
 | A device without the feature | Fail · skip it | Skip it; if none of the target can, «Розетка так не умеет» |
+| A colour, as the matcher hears it | As said · as X · as blue | As blue: colour words outweigh the rest, so «сделай X красным» missed «сделай X синим»; as X, «сделай свет X» sounds like «включи свет в X» |
 | State | Read when asked · reports over held connections | Read when asked: held connections lock out the app on some devices. Reports come with the dashboard |
 | Names in replies | Inflected · nominative only · none | A success names nothing: the user just said it. A failure starts with the name as the app has it: «Гирлянда не отвечает». The agent words its own |
 | Tuya library | tinytuya · own asyncio protocol · localtuya's | tinytuya (MIT): protocols 3.1–3.5, maintained. It blocks, so calls run in threads |
@@ -264,9 +270,9 @@ The client id is a constant in the plugin. Switching it touches only linking: ho
 | Offline: what works without internet | Everything, with a hub at home and `cloud = false`, once linked. A hub on a VPS needs the internet anyway |
 | Users: who asked, what they may do | Whoever a node hears may switch any device. Permissions come with users; locks and cameras wait for them |
 | Security: untrusted input, secrets | Local keys and the Tuya session stay on the node, readable by its user only. The hub sees names, rooms and kinds. Names from the app reach the agent as data |
-| Latency: how long, against which budget | The LAN set, plus a hub–node round trip, within the 1 s budget: 0.06–0.4 s measured [at home](#tuya). A fallback waits up to 2 s on the LAN, then 2.5 s for the cloud: within the hub's 5 |
+| Latency: how long, against which budget | The LAN set, plus a hub–node round trip, within the 1 s budget: 0.06–0.4 s measured [at home](#tuya). An adjust reads the states first, all at once: one more round trip. A fallback waits up to 2 s on the LAN, then 2.5 s for the cloud: within the hub's 5 |
 | Config: what is configurable | `[node] room`; `[plugins.tuya] cloud` |
-| Tests: how we check it, evals included | The driver against a fake LAN and a fake cloud: set, timeout, fallback, `cloud = false`, unknown category. The parser on tables in `en` and `ru`. Intent evals with device names. End to end: a hub and a node with a fake driver; the node dropping mid-command. Live: the user's bulbs, strips and plugs, through the Mac |
+| Tests: how we check it, evals included | The driver against a fake LAN and a fake cloud: set, read, timeout, fallback, `cloud = false`, unknown category, a light set in one message. The adjust: those on, the only one, asking, steps from the brightness shown. The parser on tables in `en` and `ru`. Intent evals with device names. End to end: a hub and a node with a fake driver; the node dropping mid-command. Live: the user's bulbs, strips and plugs, through the Mac |
 | Plugin authors: what they have to write | A driver: a `DeviceDriver` provider that lists devices with their features, sets a state and reads it. No phrases, no words. Slice 2 adds `state()`: `felix-sdk` 0.2, a breaking change for drivers |
 
 ## Out of scope

@@ -72,6 +72,8 @@ flowchart LR
 | `Weekdays` | `"format": "weekdays"` | «по будням», «каждый день», «по понедельникам и средам», "every Monday and Wednesday"; not «в понедельник», which is a date |
 | `DeviceTarget` | `"format": "device_target"` | «люстру», «настольную лампу», «свет на кухне», «все розетки», "the desk lamp", "the lights in the office": [devices](devices.md) |
 | `OnOff` | `"format": "on_off"` | «включи», «зажги» as true; «выключи», «погаси» as false; "turn the lamp off" |
+| `Brightness` | `"format": "brightness"` | «30 процентов», «на полную», «на минимум» as a level; «ярче», «приглуши» as a step: [devices](devices.md#api) |
+| `Shade` | `"format": "shade"` | «синим», «голубой», "cyan" as a hue; «тёплый», «белый», «холодный» as a white |
 
 - The parser reads the turn's language. Numbers in words come from number-parser; units and fractions, from the language's word list beside its pack:
 
@@ -126,7 +128,8 @@ endings = ["е", "и", "у", "ю", "ы", "ой", "ей", "ом", "ем", "ии",
 "01-07" = ["рождество"]
 ```
 
-- A command whose required argument no parser reads stays unmatched, as before.
+- A command whose required argument no parser reads stays unmatched, as before. So does one whose phrase gives fewer than its schema's `minProperties`: «сделай X бирюзовым» names no shade the list has, so the agent sets it.
+- A brightness level is heard as X: «яркость X 30 процентов». A colour is heard as the language's blue, not as X, which would make «сделай свет красным» sound like «включи свет в X».
 - Evals give a command with arguments a table, phrase by phrase; a wrong argument fails like a wrong command:
 
 ```toml

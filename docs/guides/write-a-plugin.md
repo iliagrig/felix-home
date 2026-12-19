@@ -91,7 +91,7 @@ def embedder() -> Embedder:
 
 The hub calls the factory only if it picks this plugin, so load models there, not at import. A factory can ask for the plugin's settings, like a command.
 
-A `DeviceDriver` reaches devices of one vendor; it runs on the role whose config file has its table, `[plugins.<name>]`, beside every other driver ([devices](../architecture/devices.md#api)). Keys from linking an account go in `state_dir("<name>")`, readable by its user only.
+A `DeviceDriver` reaches devices of one vendor: it lists them with their `features`, sets a `DeviceState` and reads it. It runs on the role whose config file has its table, `[plugins.<name>]`, beside every other driver ([devices](../architecture/devices.md#api)). Keys from linking an account go in `state_dir("<name>")`, readable by its user only.
 
 ## Test
 

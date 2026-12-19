@@ -15,7 +15,12 @@ from urllib.parse import urlsplit
 from felix_hub.adapters.cli import chat
 from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.device_file import DEVICES, DeviceFile
-from felix_hub.adapters.device_targets import DeviceTargets, OnOffWords
+from felix_hub.adapters.device_targets import (
+    BrightnessWords,
+    DeviceTargets,
+    OnOffWords,
+    ShadeWords,
+)
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.fluent_packs import FluentPacks
@@ -97,6 +102,8 @@ async def build_assistant(
         "arithmetic": Expressions(PACKS),
         "device_target": DeviceTargets(PACKS, lambda: home.devices),
         "on_off": OnOffWords(PACKS),
+        "brightness": BrightnessWords(PACKS),
+        "shade": ShadeWords(PACKS),
     }
     arguments = Arguments(parsers)
     matcher = await SemanticMatcher.create(

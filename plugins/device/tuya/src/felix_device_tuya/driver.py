@@ -6,6 +6,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Final, Protocol
 
+from felix_device_tuya import light
 from felix_device_tuya.cloud import CloudError
 from felix_device_tuya.lan import Found, LanError
 from felix_device_tuya.linked import Linked, LinkedDevice, Store
@@ -25,7 +26,7 @@ REFRESH_WITHIN: Final = 30.0
 class CloudPort(Protocol):
     async def devices(self) -> tuple[list[LinkedDevice], list[str]]: ...
 
-    async def send(self, device: str, code: str, value: object) -> None: ...
+    async def send(self, device: str, values: dict[str, object]) -> None: ...
 
     async def status(self, device: str) -> dict[str, object]: ...
 
@@ -37,7 +38,7 @@ class LanPort(Protocol):
 
     def where(self, device: str) -> Found | None: ...
 
-    async def set(self, device: LinkedDevice, found: Found, on: bool) -> None: ...
+    async def set(self, device: LinkedDevice, found: Found, dps: dict[int, object]) -> None: ...
 
     async def status(self, device: LinkedDevice, found: Found) -> dict[str, object]: ...
 
@@ -61,18 +62,25 @@ class Tuya:
             self._started = asyncio.create_task(self._start())
         await asyncio.shield(self._started)
         return [
-            Device(id=device.id, name=device.name, room=device.room, kind=device.kind)
+            Device(
+                id=device.id,
+                name=device.name,
+                room=device.room,
+                kind=device.kind,
+                features=light.features(device),
+            )
             for device in self._devices.values()
         ]
 
     async def set(self, device: str, state: DeviceState) -> None:
-        if (on := state.on) is None:
-            return
         linked = self._linked(device)
+        if not (values := light.commands(linked, state)):
+            return
+        dps = light.on_lan(values)
         await self._either(
             linked,
-            lambda found: self._lan.set(linked, found, on),
-            lambda: self._cloud.send(linked.id, linked.switch, on),
+            None if dps is None else lambda found: self._lan.set(linked, found, dps),
+            lambda: self._cloud.send(linked.id, light.in_cloud(values)),
         )
 
     async def state(self, device: str) -> DeviceState:
@@ -88,23 +96,25 @@ class Tuya:
 
     async def _read_lan(self, linked: LinkedDevice, found: Found) -> DeviceState:
         dps = await self._lan.status(linked, found)
-        if (on := dps.get(str(linked.dp))) is None:
-            raise LanError(f"{found.ip}: no data point {linked.dp} in its status")
-        return DeviceState(on=bool(on))
+        try:
+            return light.state(linked, light.from_lan(linked, dps))
+        except ValueError as error:
+            raise LanError(f"{found.ip}: {error}") from None
 
     async def _read_cloud(self, linked: LinkedDevice) -> DeviceState:
-        status = await self._cloud.status(linked.id)
-        if (on := status.get(linked.switch)) is None:
-            raise CloudError(f"no {linked.switch} in its status")
-        return DeviceState(on=bool(on))
+        try:
+            return light.state(linked, await self._cloud.status(linked.id))
+        except ValueError as error:
+            raise CloudError(str(error)) from None
 
     async def _either[T](
         self,
         linked: LinkedDevice,
-        lan: Callable[[Found], Awaitable[T]],
+        lan: Callable[[Found], Awaitable[T]] | None,
         cloud: Callable[[], Awaitable[T]],
     ) -> T:
-        """On the LAN, else through the cloud; raises DeviceUnreachableError."""
+        """On the LAN, else through the cloud; raises DeviceUnreachableError. `lan` None: a data
+        point isn't on the LAN."""
         try:
             return await self._on_lan(linked, lan)
         except LanError as error:
@@ -118,9 +128,11 @@ class Tuya:
             why = str(error) or f"no answer within {CLOUD_WITHIN:g} s"
             raise DeviceUnreachableError(f"{linked.name}: the cloud: {why}") from None
 
-    async def _on_lan[T](self, linked: LinkedDevice, lan: Callable[[Found], Awaitable[T]]) -> T:
-        if linked.dp is None:
-            raise LanError("takes commands only through the cloud")
+    async def _on_lan[T](
+        self, linked: LinkedDevice, lan: Callable[[Found], Awaitable[T]] | None
+    ) -> T:
+        if linked.dp is None or lan is None:
+            raise LanError("takes this only through the cloud")
         failed = self._failed.get(linked.id)
         if self._use_cloud and failed is not None and time.monotonic() - failed < LAN_AGAIN_AFTER:
             raise LanError(f"failed on this network {time.monotonic() - failed:.0f} s ago")

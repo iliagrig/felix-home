@@ -26,8 +26,10 @@ from felix_protocol import (
     AlarmSet,
     Calculated,
     CannotCalculate,
+    CantAdjust,
     CurrentTime,
     DaysUntil,
+    DevicesAdjusted,
     DevicesOffline,
     DevicesState,
     DevicesSwitched,
@@ -52,6 +54,7 @@ from felix_protocol import (
     WeatherOn,
     WeekdayOf,
     WhichAlarm,
+    WhichDevice,
     WhichTimer,
 )
 
@@ -92,6 +95,9 @@ SAMPLES: dict[type[Reply], Reply] = {
     WhichAlarm: WhichAlarm(),
     DevicesSwitched: DevicesSwitched(on=True, count=2),
     DevicesState: DevicesState(on=("Кровать",), off=1),
+    DevicesAdjusted: DevicesAdjusted(count=1),
+    CantAdjust: CantAdjust(name="Розетка"),
+    WhichDevice: WhichDevice(),
     DeviceUnreachable: DeviceUnreachable(name="Люстра"),
     DevicesOffline: DevicesOffline(),
     NoDevices: NoDevices(),

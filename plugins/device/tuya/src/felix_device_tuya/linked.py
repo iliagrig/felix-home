@@ -25,6 +25,19 @@ class Session(BaseModel, frozen=True):
     token: dict[str, Any]
 
 
+class Point(BaseModel, frozen=True):
+    """A data point a light has beside its switch."""
+
+    code: str
+    """As the cloud names it: `bright_value_v2`, `colour_data`."""
+    dp: int | None
+    """Its number on the LAN; None: only through the cloud."""
+    low: int = 0
+    high: int = 0
+    """Its range, as the cloud lists it: 10 to 1000 for a brightness; a colour's saturation and
+    value go up to `high`, its hue to 360."""
+
+
 class LinkedDevice(BaseModel, frozen=True):
     id: str
     name: str
@@ -35,6 +48,12 @@ class LinkedDevice(BaseModel, frozen=True):
     """The on/off data point's code: `switch_led`, `switch_1` or `switch`."""
     dp: int | None
     """Its number on the LAN; None: the device takes commands only through the cloud."""
+    mode: Point | None = None
+    """`work_mode`: white, colour, scene or music."""
+    brightness: Point | None = None
+    white: Point | None = None
+    """From warm, `low`, to cold, `high`."""
+    colour: Point | None = None
 
 
 class Linked(BaseModel, frozen=True):

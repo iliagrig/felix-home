@@ -29,6 +29,16 @@ class Masked(Protocol):
         ...
 
 
+@runtime_checkable
+class HeardAs(Protocol):
+    """A `Masked` parser whose values the matcher hears as one of them, not as X: «сделай свет X»
+    would sound like «включи свет в X»."""
+
+    def heard_as(self, language: str) -> str:
+        """The value every other one is heard as: «синий» for «красным»."""
+        ...
+
+
 class Arguments:
     """Picks a parser for each argument by its JSON Schema `format`."""
 
@@ -41,21 +51,29 @@ class Arguments:
         return all(self._parser(properties.get(name)) for name in _required(spec.args_schema))
 
     def masked(self, text: str, languages: Iterable[str]) -> str:
-        """`text` as the matcher hears it: what `Masked` parsers find in it, as X."""
+        """`text` as the matcher hears it: what `Masked` parsers find in it, as X or as they're
+        `HeardAs`."""
         for parser in self._parsers.values():
             if isinstance(parser, Masked):
                 for language in languages:
+                    heard = (
+                        parser.heard_as(language) if isinstance(parser, HeardAs) else PLACEHOLDER
+                    )
                     for start, end in reversed(parser.where(text, language)):
-                        text = text[:start] + PLACEHOLDER + text[end:]
+                        text = text[:start] + heard + text[end:]
         return text
 
     def read(self, text: str, spec: CommandSpec, language: str) -> dict[str, JsonValue] | None:
-        """Those found in `text`; None if a required one isn't there."""
+        """Those found in `text`; None if a required one isn't there, or fewer are than the
+        schema's `minProperties`: «сделай X» names no shade."""
         args: dict[str, JsonValue] = {}
         for name, schema in _properties(spec.args_schema).items():
             parser = self._parser(schema)
             if parser and (value := parser.read(text, language)) is not None:
                 args[name] = value
+        fewest = (spec.args_schema or {}).get("minProperties")
+        if isinstance(fewest, int) and len(args) < fewest:
+            return None
         return args if set(_required(spec.args_schema)) <= args.keys() else None
 
     def _parser(self, schema: JsonValue) -> Parser | None:
