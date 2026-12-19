@@ -50,7 +50,7 @@ from felix_protocol import (
     Welcome,
 )
 from felix_runtime.state import directory
-from felix_sdk import LanguageModel, Plugin, SetFailure, ToolCall, Transcript
+from felix_sdk import DeviceFailure, LanguageModel, Plugin, ToolCall, Transcript
 from felix_sdk.testing import FakeLanguageModel
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
@@ -788,13 +788,13 @@ async def until(done: Callable[[], bool]) -> None:
         await asyncio.sleep(0.01)
 
 
-async def set_lamp(hub: Hub, on: bool = True) -> dict[str, SetFailure]:
+async def set_lamp(hub: Hub, on: bool = True) -> dict[str, DeviceFailure]:
     view = hub.home.of(Actor(node="mac"))
     return dict(await view.set([LAMP], DeviceState(on=on)))
 
 
 def test_a_node_sets_the_devices_it_reported() -> None:
-    async def lamp(hub: Hub) -> tuple[dict[str, SetFailure], HubMessage, str | None]:
+    async def lamp(hub: Hub) -> tuple[dict[str, DeviceFailure], HubMessage, str | None]:
         async with await reaching(hub, LAMP) as connection:
             setting = asyncio.create_task(set_lamp(hub))
             asked = from_hub.validate_json(await connection.recv())
@@ -813,7 +813,7 @@ def test_a_node_sets_the_devices_it_reported() -> None:
 
 
 def test_a_device_the_node_cant_reach_is_unreachable() -> None:
-    async def lamp(hub: Hub) -> dict[str, SetFailure]:
+    async def lamp(hub: Hub) -> dict[str, DeviceFailure]:
         async with await reaching(hub, LAMP) as connection:
             setting = asyncio.create_task(set_lamp(hub))
             asked = from_hub.validate_json(await connection.recv())
@@ -822,11 +822,11 @@ def test_a_device_the_node_cant_reach_is_unreachable() -> None:
             await connection.send(answer.model_dump_json())
             return await setting
 
-    assert run(lamp) == {"tuya:1": SetFailure.UNREACHABLE}
+    assert run(lamp) == {"tuya:1": DeviceFailure.UNREACHABLE}
 
 
 def test_a_node_that_leaves_mid_set_leaves_it_unreachable_then_offline() -> None:
-    async def lamp(hub: Hub) -> tuple[dict[str, SetFailure], dict[str, SetFailure]]:
+    async def lamp(hub: Hub) -> tuple[dict[str, DeviceFailure], dict[str, DeviceFailure]]:
         connection = await reaching(hub, LAMP)
         setting = asyncio.create_task(set_lamp(hub))
         await connection.recv()
@@ -835,7 +835,7 @@ def test_a_node_that_leaves_mid_set_leaves_it_unreachable_then_offline() -> None
         await until(lambda: "mac" not in hub.server.connected)
         return during, await set_lamp(hub)
 
-    assert run(lamp) == ({"tuya:1": SetFailure.UNREACHABLE}, {"tuya:1": SetFailure.OFFLINE})
+    assert run(lamp) == ({"tuya:1": DeviceFailure.UNREACHABLE}, {"tuya:1": DeviceFailure.OFFLINE})
 
 
 def test_a_late_answer_is_let_go_and_a_made_up_one_breaks_the_protocol() -> None:

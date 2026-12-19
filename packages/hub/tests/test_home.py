@@ -10,7 +10,7 @@ from felix_hub.adapters.device_file import DEVICES, DeviceFile
 from felix_hub.application.home import HUB, Registry
 from felix_protocol import Actor, Device, DeviceKind, DeviceState, Target
 from felix_runtime.state import StateError
-from felix_sdk import DeviceUnreachableError, SetFailure
+from felix_sdk import DeviceFailure, DeviceUnreachableError
 
 CHANDELIER = Device(id="tuya:1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT)
 STRIP = Device(id="tuya:2", name="Лента", room="Гостиная", kind=DeviceKind.LIGHT)
@@ -86,7 +86,7 @@ def test_devices_are_set_through_their_owners_link() -> None:
     link = FakeLink(unreachable={"tuya:2"})
     view = registry(link).of(Actor(node="kitchen"))
     failed = asyncio.run(view.set([CHANDELIER, STRIP], DeviceState(on=True)))
-    assert failed == {"tuya:2": SetFailure.UNREACHABLE}
+    assert failed == {"tuya:2": DeviceFailure.UNREACHABLE}
     assert link.sets == [("tuya:1", DeviceState(on=True))]
 
 
@@ -94,14 +94,14 @@ def test_a_device_nobody_reaches_now_is_offline() -> None:
     home = Registry()
     view = home.of(Actor(node="kitchen"))
     failed = asyncio.run(view.set([CHANDELIER], DeviceState(on=True)))
-    assert failed == {"tuya:1": SetFailure.OFFLINE}
+    assert failed == {"tuya:1": DeviceFailure.OFFLINE}
 
 
 def test_a_device_that_never_answers_is_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("felix_hub.application.home.SET_WITHIN", 0.01)
     view = registry(FakeLink(hangs=True)).of(Actor(node="kitchen"))
     failed = asyncio.run(view.set([CHANDELIER], DeviceState(on=False)))
-    assert failed == {"tuya:1": SetFailure.UNREACHABLE}
+    assert failed == {"tuya:1": DeviceFailure.UNREACHABLE}
 
 
 def test_a_link_gone_leaves_its_devices_known_but_offline() -> None:
@@ -111,7 +111,9 @@ def test_a_link_gone_leaves_its_devices_known_but_offline() -> None:
     view = home.of(Actor(node="mac"))
     assert asyncio.run(view.set([GARLAND], DeviceState(on=True))) == {}
     home.gone("mac", link)
-    assert asyncio.run(view.set([GARLAND], DeviceState(on=True))) == {"tuya:5": SetFailure.OFFLINE}
+    assert asyncio.run(view.set([GARLAND], DeviceState(on=True))) == {
+        "tuya:5": DeviceFailure.OFFLINE
+    }
     assert home.devices == [GARLAND]
 
 
@@ -120,7 +122,7 @@ def test_devices_outlive_a_restart_in_a_file_only_the_hubs_user_reads(tmp_path: 
     restarted = Registry(DeviceFile(tmp_path / DEVICES))
     assert restarted.devices == [GARLAND, STRIP]
     assert asyncio.run(restarted.of(Actor(node="mac")).set([GARLAND], DeviceState(on=True))) == {
-        "tuya:5": SetFailure.OFFLINE
+        "tuya:5": DeviceFailure.OFFLINE
     }
     assert (tmp_path / DEVICES).stat().st_mode & 0o777 == 0o600
 

@@ -4,7 +4,7 @@ import pytest
 from pydantic import JsonValue
 
 from felix_protocol import ErrorCode
-from felix_sdk import CommandError, Device, DeviceKind, DeviceState, SetFailure
+from felix_sdk import CommandError, Device, DeviceFailure, DeviceKind, DeviceState
 from felix_sdk.testing import FakeContext, FakeHome
 from felix_skill_devices import plugin
 
@@ -49,14 +49,14 @@ def test_nothing_of_that_kind_there() -> None:
 
 
 def test_the_first_device_that_fails_is_named() -> None:
-    home = FakeHome(HOME, room="Гостиная", failures={"tuya:2": SetFailure.UNREACHABLE})
+    home = FakeHome(HOME, room="Гостиная", failures={"tuya:2": DeviceFailure.UNREACHABLE})
     result = switch(home, {"on": True, "target": {"kind": "light"}})
     assert result == {"kind": "device_unreachable", "name": "Лента"}
     assert [device for device, _ in home.sets] == ["tuya:1"]
 
 
 def test_a_node_away_takes_its_devices_with_it() -> None:
-    home = FakeHome(HOME, failures={"tuya:1": SetFailure.OFFLINE})
+    home = FakeHome(HOME, failures={"tuya:1": DeviceFailure.OFFLINE})
     result = switch(home, {"on": True, "target": {"device": "Люстра"}})
     assert result == {"kind": "devices_offline"}
 
