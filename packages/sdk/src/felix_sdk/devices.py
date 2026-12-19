@@ -25,7 +25,9 @@ class DeviceDriver(Protocol):
         ...
 
 
-class SetFailure(StrEnum):
+class DeviceFailure(StrEnum):
+    """Why a device failed."""
+
     UNREACHABLE = "unreachable"
     """The device didn't answer."""
     OFFLINE = "offline"
@@ -44,6 +46,8 @@ class Home(Protocol):
         """Those `target` names: in its room, else in the caller's node's, else in the home."""
         ...
 
-    async def set(self, devices: Sequence[Device], state: DeviceState) -> Mapping[str, SetFailure]:
+    async def set(
+        self, devices: Sequence[Device], state: DeviceState
+    ) -> Mapping[str, DeviceFailure]:
         """Sets them all at once; returns those that failed, by id."""
         ...

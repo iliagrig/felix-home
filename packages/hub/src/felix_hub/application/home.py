@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final, Protocol
 
 from felix_protocol import Actor, Device, DeviceState, Target
-from felix_sdk import DeviceUnreachableError, SetFailure
+from felix_sdk import DeviceFailure, DeviceUnreachableError
 
 log = logging.getLogger(__name__)
 
@@ -93,19 +93,19 @@ class Registry:
         """The home as `actor`'s node sees it."""
         return HomeView(self, self._rooms.get(actor.node))
 
-    async def set(self, device: str, state: DeviceState) -> SetFailure | None:
+    async def set(self, device: str, state: DeviceState) -> DeviceFailure | None:
         link = self._links.get(self._owners.get(device, ""))
         if link is None:
-            return SetFailure.OFFLINE
+            return DeviceFailure.OFFLINE
         try:
             async with asyncio.timeout(SET_WITHIN):
                 await link.set(device, state)
         except DeviceUnreachableError as error:
             log.info("%s: unreachable: %s", device, error)
-            return SetFailure.UNREACHABLE
+            return DeviceFailure.UNREACHABLE
         except TimeoutError:
             log.info("%s: unreachable: no answer within %g s", device, SET_WITHIN)
-            return SetFailure.UNREACHABLE
+            return DeviceFailure.UNREACHABLE
         return None
 
 
@@ -135,7 +135,9 @@ class HomeView:
             if device.kind == target.kind and (room is None or _same(device.room, room))
         ]
 
-    async def set(self, devices: Sequence[Device], state: DeviceState) -> Mapping[str, SetFailure]:
+    async def set(
+        self, devices: Sequence[Device], state: DeviceState
+    ) -> Mapping[str, DeviceFailure]:
         failures = await asyncio.gather(
             *(self._registry.set(device.id, state) for device in devices)
         )

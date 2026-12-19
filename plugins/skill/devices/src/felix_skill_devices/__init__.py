@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from felix_sdk import (
     Context,
+    DeviceFailure,
     DeviceKind,
     DevicesOffline,
     DevicesSwitched,
@@ -14,7 +15,6 @@ from felix_sdk import (
     NoDevices,
     OnOff,
     Plugin,
-    SetFailure,
 )
 
 plugin = Plugin("devices")
@@ -63,7 +63,7 @@ async def switch(
     first = next((device for device in devices if device.id in failed), None)
     if first is None:
         return DevicesSwitched(on=args.on, count=len(devices))
-    if failed[first.id] is SetFailure.OFFLINE:
+    if failed[first.id] is DeviceFailure.OFFLINE:
         return DevicesOffline()
     return DeviceUnreachable(name=first.name)
 

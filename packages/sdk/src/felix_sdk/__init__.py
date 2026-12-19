@@ -50,7 +50,7 @@ from felix_protocol import (
 )
 from felix_sdk.commands import Command, CommandError
 from felix_sdk.context import Context
-from felix_sdk.devices import DeviceDriver, DeviceUnreachableError, Home, SetFailure
+from felix_sdk.devices import DeviceDriver, DeviceFailure, DeviceUnreachableError, Home
 from felix_sdk.jobs import Job, JobHandler, Jobs
 from felix_sdk.plugin import Plugin
 from felix_sdk.providers import (
@@ -93,6 +93,7 @@ __all__ = [
     "DaysUntil",
     "Device",
     "DeviceDriver",
+    "DeviceFailure",
     "DeviceKind",
     "DeviceState",
     "DeviceTarget",
@@ -119,7 +120,6 @@ __all__ = [
     "Plugin",
     "Replay",
     "Reply",
-    "SetFailure",
     "SoonestAlarmCancelled",
     "SoonestTimerCancelled",
     "SpeechToText",

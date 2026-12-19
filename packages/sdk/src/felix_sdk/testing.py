@@ -7,7 +7,7 @@ from datetime import UTC, datetime, tzinfo
 from pydantic import BaseModel
 
 from felix_protocol import Actor, Device, DeviceState, Reply, Target
-from felix_sdk.devices import SetFailure
+from felix_sdk.devices import DeviceFailure
 from felix_sdk.jobs import Job, JobHandler
 from felix_sdk.providers import Message, Replay, Tool, ToolCall
 
@@ -59,7 +59,7 @@ class FakeHome:
 
     devices: Sequence[Device] = ()
     room: str | None = None
-    failures: Mapping[str, SetFailure] = field(default_factory=dict)
+    failures: Mapping[str, DeviceFailure] = field(default_factory=dict)
     sets: list[tuple[str, DeviceState]] = field(default_factory=list)
     """What was set, in order."""
 
@@ -73,7 +73,9 @@ class FakeHome:
             and (room is None or device.room == room)
         ]
 
-    async def set(self, devices: Sequence[Device], state: DeviceState) -> Mapping[str, SetFailure]:
+    async def set(
+        self, devices: Sequence[Device], state: DeviceState
+    ) -> Mapping[str, DeviceFailure]:
         failed = {
             device.id: self.failures[device.id] for device in devices if device.id in self.failures
         }
