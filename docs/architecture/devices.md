@@ -85,8 +85,15 @@ sequenceDiagram
 | Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard |
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
-| Fall back | No answer within 1 s a step, connecting or answering; a device not heard; one without local control, such as one asleep on a battery or behind a gateway: the cloud, if `cloud` is on |
+| Fall back | No answer within 1 s a step, connecting or answering; a device not heard; one without local control, such as one asleep on a battery or behind a gateway: the cloud, if `cloud` is on. A device that failed on the LAN goes straight to the cloud for 10 minutes |
 | Refresh | At each start, if the cloud answers within 30 s: names, rooms and keys changed in the app. Re-pairing a device changes its key |
+
+Seen at home, 2026-12-19:
+
+| Devices | On the LAN |
+|---|---|
+| LSC bulbs (`dj`, protocol 3.5), plug (`cz`, 3.4) | Answer in 0.06–0.4 s |
+| LSC RGBIC strips (`dd`, 3.5) | Drop the connection at the handshake, keys matching the cloud's: through the cloud, ~2.6 s to the reply. Not yet tried: the Smart Life app closed, the strip power-cycled |
 
 ## API
 
@@ -186,7 +193,7 @@ The client id is a constant in the plugin. Switching it touches only linking: ho
 | Offline: what works without internet | Everything, with a hub at home and `cloud = false`, once linked. A hub on a VPS needs the internet anyway |
 | Users: who asked, what they may do | Whoever a node hears may switch any device. Permissions come with users; locks and cameras wait for them |
 | Security: untrusted input, secrets | Local keys and the Tuya session stay on the node, readable by its user only. The hub sees names, rooms and kinds. Names from the app reach the agent as data |
-| Latency: how long, against which budget | Measured in slice 1: the LAN set, plus a hub–node round trip, within the 1 s budget. A fallback waits up to 2 s on the LAN, then 2.5 s for the cloud: within the hub's 5 |
+| Latency: how long, against which budget | The LAN set, plus a hub–node round trip, within the 1 s budget: 0.06–0.4 s measured [at home](#tuya). A fallback waits up to 2 s on the LAN, then 2.5 s for the cloud: within the hub's 5 |
 | Config: what is configurable | `[node] room`; `[plugins.tuya] cloud` |
 | Tests: how we check it, evals included | The driver against a fake LAN and a fake cloud: set, timeout, fallback, `cloud = false`, unknown category. The parser on tables in `en` and `ru`. Intent evals with device names. End to end: a hub and a node with a fake driver; the node dropping mid-command. Live: the user's bulbs, strips and plugs, through the Mac |
 | Plugin authors: what they have to write | A driver: a `DeviceDriver` provider that lists devices and sets a state. No phrases, no words |

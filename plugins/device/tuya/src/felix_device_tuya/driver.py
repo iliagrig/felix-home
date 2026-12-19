@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
 from typing import Final, Protocol
 
@@ -14,6 +15,9 @@ log = logging.getLogger(__name__)
 
 CLOUD_WITHIN: Final = 2.5
 """Seconds for a command through the cloud: the LAN took up to 2 of the hub's 5."""
+LAN_AGAIN_AFTER: Final = 600.0
+"""Seconds a device that failed on the LAN goes straight to the cloud: each try there costs up
+to 2 s, and some devices refuse local connections for good."""
 REFRESH_WITHIN: Final = 30.0
 """Seconds for names, rooms and keys from the cloud at start; then the ones kept."""
 
@@ -44,6 +48,8 @@ class Tuya:
         self._lan = lan
         self._use_cloud = use_cloud
         self._started: asyncio.Task[None] | None = None
+        self._failed: dict[str, float] = {}
+        """When each device last failed on the LAN, by id."""
 
     async def devices(self) -> list[Device]:
         """At first, refreshed from the cloud: names, rooms and keys change in the app."""
@@ -78,10 +84,18 @@ class Tuya:
     async def _set_local(self, linked: LinkedDevice, on: bool) -> None:
         if linked.dp is None:
             raise LanError("takes commands only through the cloud")
+        failed = self._failed.get(linked.id)
+        if self._use_cloud and failed is not None and time.monotonic() - failed < LAN_AGAIN_AFTER:
+            raise LanError(f"failed on this network {time.monotonic() - failed:.0f} s ago")
         if (found := self._lan.where(linked.id)) is None:
             self._lan.ask()
             raise LanError("not heard on this network")
-        await self._lan.set(linked, found, on)
+        try:
+            await self._lan.set(linked, found, on)
+        except LanError:
+            self._failed[linked.id] = time.monotonic()
+            raise
+        self._failed.pop(linked.id, None)
 
     async def _start(self) -> None:
         await self._lan.listen()

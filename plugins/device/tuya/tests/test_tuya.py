@@ -178,6 +178,38 @@ def test_otherwise_the_cloud_sets_it(store: Store, device: str, lan: FakeLan) ->
     assert cloud.sent == [(device, switch, False)]
 
 
+def test_a_device_that_failed_on_the_lan_goes_straight_to_the_cloud_for_a_while(
+    store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cloud, lan = FakeCloud(), FakeLan(fails=True)
+    driver = tuya(store, cloud, lan)
+
+    async def set_twice() -> None:
+        await driver.set("bf1", ON)
+        lan.fails = False
+        await driver.set("bf1", ON)
+        monkeypatch.setattr("felix_device_tuya.driver.LAN_AGAIN_AFTER", 0)
+        await driver.set("bf1", ON)
+
+    run(set_twice)
+    assert len(cloud.sent) == 2
+    assert lan.sets == [("bf1", Found("192.168.1.20", 3.3), True)]
+
+
+def test_without_the_cloud_the_lan_is_tried_each_time(store: Store) -> None:
+    lan = FakeLan(fails=True)
+    driver = tuya(store, FakeCloud(), lan, use_cloud=False)
+
+    async def set_twice() -> None:
+        with pytest.raises(DeviceUnreachableError):
+            await driver.set("bf1", ON)
+        lan.fails = False
+        await driver.set("bf1", ON)
+
+    run(set_twice)
+    assert lan.sets == [("bf1", Found("192.168.1.20", 3.3), True)]
+
+
 def test_a_device_not_heard_makes_the_lan_ask_for_devices(store: Store) -> None:
     lan = FakeLan(found={})
     run(lambda: tuya(store, FakeCloud(), lan).set("bf1", ON))
