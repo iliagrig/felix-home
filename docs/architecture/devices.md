@@ -103,10 +103,10 @@ A driver, in `felix-sdk`:
 ```python
 class DeviceDriver(Protocol):
     async def devices(self) -> Sequence[Device]:
-        """Device(id, name, room, kind, features): as the vendor's app names them."""
+        """Device(id, name, room, kind): as the vendor's app names them."""
 
     async def set(self, device: str, state: DeviceState) -> None:
-        """Raises DeviceUnreachable."""
+        """Returns once the device reports `state`; raises DeviceUnreachableError."""
 ```
 
 The skill reads a `Target` from the phrase: a device, or a kind in a room or the whole home.
@@ -122,7 +122,7 @@ Between node and hub, subprotocol `felix.v1` grows:
 
 ```
 node → hub  {"type": "hello", "node": "mac", "room": "Гостиная", "capabilities": ["audio_in", "audio_out", "devices"]}
-node → hub  {"type": "devices", "devices": [{"id": "tuya:bf3a…", "name": "Люстра", "room": "Гостиная", "kind": "light", "features": ["on_off"]}]}
+node → hub  {"type": "devices", "devices": [{"id": "tuya:bf3a…", "name": "Люстра", "room": "Гостиная", "kind": "light"}]}
 hub → node  {"type": "set_device", "request": 7, "device": "tuya:bf3a…", "state": {"on": false}}
 node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreachable"
 ```

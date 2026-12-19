@@ -10,6 +10,7 @@ from felix_protocol.commands import (
     Outcome,
     Succeeded,
 )
+from felix_protocol.devices import Device, DeviceKind, DeviceState
 from felix_protocol.nodes import (
     LARGEST_FRAME,
     LONGEST_PHRASE,
@@ -87,6 +88,9 @@ __all__ = [
     "Condition",
     "CurrentTime",
     "DaysUntil",
+    "Device",
+    "DeviceKind",
+    "DeviceState",
     "ErrorCode",
     "Failed",
     "Hello",

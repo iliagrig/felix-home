@@ -8,6 +8,7 @@ from typing import Literal, Protocol, runtime_checkable
 from pydantic import BaseModel, JsonValue
 
 from felix_protocol import JsonSchema
+from felix_sdk.devices import DeviceDriver
 
 
 @runtime_checkable
@@ -168,6 +169,7 @@ class LanguageModel(Protocol):
 
 
 PORTS: tuple[type, ...] = (
+    DeviceDriver,
     Embedder,
     LanguageDetector,
     LanguageModel,

@@ -11,6 +11,8 @@ from typing import Final
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from felix_sdk.state import state_home
+
 LOCAL_HUB: Final = "local-hub.json"
 """Written by the hub at each start, for nodes on its machine."""
 
@@ -31,8 +33,7 @@ _keys: Final = TypeAdapter(HubKey)
 
 def directory() -> Path:
     """`$XDG_STATE_HOME/felix`, `~/.local/state/felix` by default."""
-    home = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-    return Path(home) / "felix"
+    return state_home()
 
 
 def read_json[T](path: Path, kind: TypeAdapter[T]) -> T | None:

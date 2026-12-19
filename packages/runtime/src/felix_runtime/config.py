@@ -8,11 +8,13 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from pydantic.json_schema import models_json_schema
 
-from felix_sdk import Plugin
+from felix_sdk import DeviceDriver, Plugin
 from felix_sdk.providers import PORTS
 from felix_sdk.settings import secret_env
 
 VERSION = 1
+CHOSEN = tuple(port for port in PORTS if port is not DeviceDriver)
+"""Ports `[providers]` picks one plugin for; every enabled driver runs."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -73,7 +75,8 @@ def load[S: BaseModel](  # noqa: PLR0913 - the file, its reader, and the reader'
     off: dict[str, str] = {}
     for plugin in plugins:
         table = _table(plugin_tables.get(plugin.name, {}), f"plugins.{plugin.name}", problems)
-        enabled = table.pop("enabled", True)
+        # A driver on two roles would reach the same devices twice: it runs where it's named.
+        enabled = table.pop("enabled", plugin.name in plugin_tables or not _is_driver(plugin))
         if enabled is True:
             missing = _missing_keys(plugin, env)
             config = _settings(plugin, table, env, problems)
@@ -98,7 +101,7 @@ def json_schema(plugins: Sequence[Plugin], tables: type[BaseModel]) -> dict[str,
     refs, defs = models_json_schema([(model, "validation") for model in models])
     ports = {
         port_key(port): {"type": "array", "items": {"enum": names}}
-        for port in PORTS
+        for port in CHOSEN
         if (names := [plugin.name for plugin in plugins if port in plugin.providers])
     }
     return {
@@ -152,6 +155,10 @@ def _settings(
     return _validate(model, values, where, problems, skip=missing)
 
 
+def _is_driver(plugin: Plugin) -> bool:
+    return DeviceDriver in plugin.providers
+
+
 def _missing_keys(plugin: Plugin, env: Mapping[str, str]) -> list[str]:
     """The environment variables of its secrets that aren't set."""
     fields = plugin.config_model.model_fields if plugin.config_model else {}
@@ -165,7 +172,7 @@ def _providers(
     enabled: Collection[str],
     problems: list[str],
 ) -> dict[str, tuple[str, ...]]:
-    ports = {port_key(port): port for port in PORTS}
+    ports = {port_key(port): port for port in CHOSEN}
     order = {}
     for key, names in table.items():
         port = ports.get(key)
