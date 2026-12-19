@@ -95,6 +95,16 @@ soonest_alarm_cancelled = Soonest alarm { DAYS($days) ->
     } at { DATETIME($at, timeStyle: "short") } cancelled.
 no_such_alarm = There's no alarm for { $time }.
 which_alarm = There are several alarms: say which, by its time.
+devices_switched = { $on ->
+        [true] Turned on
+       *[false] Turned off
+    }{ $count ->
+        [1] {""}
+       *[other] {" "}{ $count } devices
+    }.
+device_unreachable = { $name } isn't answering.
+devices_offline = I can't reach the devices at home right now.
+no_devices = I found no such devices.
 
 ## For EXPRESSION: $a and $b as said
 

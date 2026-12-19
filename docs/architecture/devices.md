@@ -109,14 +109,21 @@ class DeviceDriver(Protocol):
         """Returns once the device reports `state`; raises DeviceUnreachableError."""
 ```
 
-The skill reads a `Target` from the phrase: a device, or a kind in a room or the whole home.
+The skill reads `on` and a `Target` from the phrase ([intents](intents.md#arguments)), and finds and sets devices through `ctx.home`:
 
 ```python
-@plugin.command(examples=["turn on the X", "включи X", "включи свет на X"])
-async def turn_on(which: Which, ctx: Context) -> Switched | Unreachable | DevicesOffline:
-    """Turn on lights, plugs and switches by name, room or kind."""
-    return await ctx.home.set(which.target, DeviceState(on=True))
+class Switch(BaseModel):
+    on: OnOff             # «включи», «выключи»
+    target: DeviceTarget  # {"device": "Люстра"}, {"kind": "light", "room": "Кухня"}
+
+
+@plugin.command(examples=["turn on the X", "включи X", "выключи свет на X"])
+async def switch(args: Switch, ctx: Context) -> DevicesSwitched | DeviceUnreachable | …:
+    devices = ctx.home.find(args.target)  # in the target's room, else the node's, else all
+    failed = await ctx.home.set(devices, DeviceState(on=args.on))  # by id: unreachable, offline
 ```
+
+`devices.known` lists names, rooms and kinds for the [agent](agent.md); it has no examples, so phrases never match it.
 
 Between node and hub, subprotocol `felix.v1` grows:
 
@@ -137,6 +144,8 @@ node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreac
 | Several drivers | One per port, as [0008](../adr/0008-providers-with-fallbacks.md) · all at once | All at once: a home has Tuya and Hue side by side |
 | Names in phrases | As said · heard as X | X, as places in [intents](intents.md#arguments): «включи X» matches whatever the lamp is called |
 | Russian forms | Word lists · Snowball stems · pymorphy3 | Snowball (`snowballstemmer`, BSD-3-Clause): «люстру» and «Люстра» share «люстр», «на кухне» and «Кухня» share «кухн»; pure Python, 20+ languages. pymorphy3 is Russian only and ships dictionaries |
+| On and off | Two commands · one, `on` read from the verb | One, `devices.switch`: «включи X» and «выключи X» embed too close for the matcher's margin, as timers' start and cancel did |
+| A lamp called «Свет» | A name · the kind | The kind: «погаси свет в гостиной» means the lights there, not the lamp «Свет» in the kitchen |
 | «выключи свет» without a room | The whole home · the node's room · ask | The node's room; a node without one means the whole home |
 | Names in replies | Inflected · nominative only · none | A success names nothing: the user just said it. A failure starts with the name as the app has it: «Гирлянда не отвечает». The agent words its own |
 | Tuya library | tinytuya · own asyncio protocol · localtuya's | tinytuya (MIT): protocols 3.1–3.5, maintained. It blocks, so calls run in threads |

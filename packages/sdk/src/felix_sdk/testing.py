@@ -1,12 +1,13 @@
 """Fakes for testing plugins without a hub."""
 
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 
 from pydantic import BaseModel
 
-from felix_protocol import Actor, Reply
+from felix_protocol import Actor, Device, DeviceState, Reply, Target
+from felix_sdk.devices import SetFailure
 from felix_sdk.jobs import Job, JobHandler
 from felix_sdk.providers import Message, Replay, Tool, ToolCall
 
@@ -52,11 +53,40 @@ class FakeJobs:
         return True
 
 
+@dataclass
+class FakeHome:
+    """`devices`, with the caller's node in `room`; those in `failures` fail as given."""
+
+    devices: Sequence[Device] = ()
+    room: str | None = None
+    failures: Mapping[str, SetFailure] = field(default_factory=dict)
+    sets: list[tuple[str, DeviceState]] = field(default_factory=list)
+    """What was set, in order."""
+
+    def find(self, target: Target) -> list[Device]:
+        room = target.room or (None if target.device else self.room)
+        return [
+            device
+            for device in self.devices
+            if (target.device is None or device.name == target.device)
+            and (target.kind is None or device.kind == target.kind)
+            and (room is None or device.room == room)
+        ]
+
+    async def set(self, devices: Sequence[Device], state: DeviceState) -> Mapping[str, SetFailure]:
+        failed = {
+            device.id: self.failures[device.id] for device in devices if device.id in self.failures
+        }
+        self.sets += [(device.id, state) for device in devices if device.id not in failed]
+        return failed
+
+
 @dataclass(frozen=True)
 class FakeContext:
     actor: Actor = field(default_factory=lambda: Actor(node="test"))
     jobs: FakeJobs = field(default_factory=FakeJobs)
     zone: tzinfo = UTC
+    home: FakeHome = field(default_factory=FakeHome)
 
 
 type Step = Sequence[str | ToolCall | Replay | Exception]

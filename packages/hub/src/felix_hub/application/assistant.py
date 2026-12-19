@@ -14,6 +14,7 @@ from felix_hub.application.agent import (
 )
 from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
 from felix_hub.application.conversation import Conversations
+from felix_hub.application.home import Registry
 from felix_hub.application.intents import IntentMatcher
 from felix_hub.application.replies import Replies
 from felix_protocol import Actor, Failed
@@ -91,6 +92,7 @@ class Assistant:
         detector: LanguageDetector | None = None,
         agent: Agent | None = None,
         conversations: Conversations | None = None,
+        home: Registry | None = None,
     ) -> None:
         self._matcher = matcher
         self._commands = commands
@@ -99,6 +101,7 @@ class Assistant:
         self._detector = detector
         self._agent = agent
         self._conversations = conversations or Conversations()
+        self._home = home or Registry()
 
     @property
     def languages(self) -> frozenset[str]:
@@ -141,7 +144,7 @@ class Assistant:
             return Answer(self._replies.not_understood(language), language, then=remember)
         plugin, _, _ = intent.command.partition(".")
         jobs = self._jobs.of(plugin, actor, language)
-        context = TurnContext(actor, jobs, self._replies.zone)
+        context = TurnContext(actor, jobs, self._replies.zone, self._home.of(actor))
         outcome = await self._commands.invoke(intent.command, intent.args, context)
         return Answer(self._replies.outcome(outcome, language), language, then=remember)
 

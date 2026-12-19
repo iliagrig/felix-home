@@ -38,7 +38,7 @@ async def now() -> CurrentTime:
 - The command's name is `<plugin>.<function>`: `clock.now`.
 - Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller and the home's time zone, the plugin's config model its [settings](#settings), any other pydantic model the arguments.
 - Return a pydantic model, one of several (`-> TimersLeft | NoTimers`), or `None`. Callers get it as JSON.
-- The docstring describes the command. `examples` are a few English phrases; Felix matches other wordings and languages [by meaning](../architecture/intents.md). An argument typed `timedelta` is [read from the phrase](../architecture/intents.md#arguments); a command that requires another type isn't matched yet.
+- The docstring describes the command. `examples` are a few English phrases; Felix matches other wordings and languages [by meaning](../architecture/intents.md). An argument of a type [intents](../architecture/intents.md#arguments) lists, such as `timedelta`, is read from the phrase; a command that requires another type isn't matched.
 - Raise `CommandError(code, message)` for an expected failure. Callers get the code, the log gets the message.
 
 ## Replies

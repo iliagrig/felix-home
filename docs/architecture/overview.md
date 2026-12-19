@@ -1,6 +1,6 @@
 # Overview
 
-Nodes in rooms hear and speak, one hub understands and acts, plugins do everything specific. This is the target; today a hub tells the time here or in a city and the date, counts days to a date, calculates, tells the weather, and sets, checks and cancels timers and alarms, typed or spoken through a node, matching phrases by meaning.
+Nodes in rooms hear and speak, one hub understands and acts, plugins do everything specific. This is the target; today a hub tells the time here or in a city and the date, counts days to a date, calculates, tells the weather, sets, checks and cancels timers and alarms, and switches [devices](devices.md), typed or spoken through a node, matching phrases by meaning.
 
 ## Context
 

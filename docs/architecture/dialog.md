@@ -84,6 +84,10 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `no_such_alarm` | `time`: as said | There's no alarm for 7:00 AM. | Будильника на 07:00 нет. |
 | `no_alarms` | | There are no alarms. | Будильников нет. |
 | `which_alarm` | | There are several alarms: say which, by its time. | Будильников несколько: скажите, на какое время тот, что отменить. |
+| `devices_switched` | `on`; `count` of devices | Turned off. Turned off 2 devices. | Выключил. Выключил 2 устройства. |
+| `device_unreachable` | `name`, as its app has it | Гирлянда isn't answering. | Гирлянда не отвечает. |
+| `devices_offline` | | I can't reach the devices at home right now. | Устройства дома сейчас недоступны. |
+| `no_devices` | | I found no such devices. | Не нашёл таких устройств. |
 
 The hub's own messages:
 

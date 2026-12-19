@@ -1,0 +1,21 @@
+[project]
+name = "felix-skill-devices"
+version = "0.1.0"
+description = "Felix Home skill: lights, plugs and switches by voice, for every device driver"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = [
+    "felix-sdk",
+    "pydantic>=2.14.4",
+]
+
+[project.entry-points."felix.plugins"]
+devices = "felix_skill_devices:plugin"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+felix-sdk = { workspace = true }

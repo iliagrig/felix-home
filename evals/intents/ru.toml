@@ -16,7 +16,6 @@ none = [
     "во сколько поезд в Москву",
     "во сколько закрывается магазин",
     "разбуди меня через час",
-    "выключи свет",
     "включи музыку",
     "сколько тебе лет",
     "расскажи анекдот",
@@ -144,3 +143,15 @@ none = [
 "погода в Париже" = { zone = "Europe/Paris" }
 "какая погода в Токио в пятницу" = { day = "2026-12-18", zone = "Asia/Tokyo" }
 "сколько градусов в Москве" = { zone = "Europe/Moscow" }
+
+["devices.switch"]  # phrase = its arguments; devices as DEVICES in the eval names them
+"выключи свет" = { on = false, target = { kind = "light" } }
+"зажги свет" = { on = true, target = { kind = "light" } }
+"включи люстру" = { on = true, target = { device = "Люстра" } }
+"выключи ленту" = { on = false, target = { device = "Лента" } }
+"включи гирлянду" = { on = true, target = { device = "Гирлянда" } }
+"отключи чайник" = { on = false, target = { device = "Чайник" } }
+"включи свет на кухне" = { on = true, target = { kind = "light", room = "Кухня" } }
+"погаси свет в гостиной" = { on = false, target = { kind = "light", room = "Гостиная" } }
+"включи, пожалуйста, свет в гостиной" = { on = true, target = { kind = "light", room = "Гостиная" } }
+"выключи все розетки" = { on = false, target = { kind = "plug" } }

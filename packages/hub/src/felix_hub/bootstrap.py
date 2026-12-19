@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 
 from felix_hub.adapters.cli import chat
 from felix_hub.adapters.dates import Dates
+from felix_hub.adapters.device_targets import DeviceTargets, OnOffWords
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.fluent_packs import FluentPacks
@@ -39,12 +40,14 @@ from felix_hub.application.arguments import Arguments, Parser
 from felix_hub.application.assistant import Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.config import Config, address, json_schema, load
+from felix_hub.application.home import HUB, Registry
 from felix_hub.application.intents import SemanticMatcher
 from felix_hub.application.jobs import InMemory, Jobs, JobStore
 from felix_hub.application.replies import Replies
 from felix_hub.application.voice import Voice
 from felix_protocol import Actor
 from felix_runtime.config import ConfigError
+from felix_runtime.devices import start_drivers
 from felix_runtime.files import default_path, read_env, read_file, shown
 from felix_runtime.logs import to_stderr
 from felix_runtime.plugins import (
@@ -62,9 +65,13 @@ FILE = "hub.toml"
 
 
 async def build_assistant(
-    plugins: Sequence[Plugin], config: Config, store: JobStore | None = None
+    plugins: Sequence[Plugin],
+    config: Config,
+    store: JobStore | None = None,
+    home: Registry | None = None,
 ) -> tuple[Assistant, Jobs]:
-    """With its jobs, kept in `store`, else in memory."""
+    """With its jobs, kept in `store`, else in memory; and the devices `home` knows."""
+    home = home or Registry()
     active = [plugin for plugin in plugins if plugin.name in config.plugins]
     commands = CommandRegistry(
         command.configured(config.plugins[plugin.name])
@@ -87,6 +94,8 @@ async def build_assistant(
         "weekdays": Weekdays(PACKS),
         "zoneinfo": Zones(PACKS),
         "arithmetic": Expressions(PACKS),
+        "device_target": DeviceTargets(PACKS, lambda: home.devices),
+        "on_off": OnOffWords(PACKS),
     }
     arguments = Arguments(parsers)
     matcher = await SemanticMatcher.create(
@@ -97,11 +106,18 @@ async def build_assistant(
         for plugin in active
         for handler in plugin.job_handlers.values()
     )
-    jobs = Jobs(store or InMemory(), replies, handlers)
+    jobs = Jobs(store or InMemory(), replies, handlers, home=home)
     detector = start_language_detector(plugins, config)
     model = start_language_model(plugins, config)
-    agent = None if model is None else Agent(model, commands, jobs, zone=lambda: replies.zone)
-    return Assistant(matcher, commands, replies, jobs, detector=detector, agent=agent), jobs
+    agent = (
+        None
+        if model is None
+        else Agent(model, commands, jobs, zone=lambda: replies.zone, home=home)
+    )
+    assistant = Assistant(
+        matcher, commands, replies, jobs, detector=detector, agent=agent, home=home
+    )
+    return assistant, jobs
 
 
 def runs(plugin: Plugin) -> bool:
@@ -192,8 +208,10 @@ def _check(plugins: Sequence[Plugin], config: Config) -> None:
 async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     stt = start_speech_to_text(plugins, config)
     tts = start_text_to_speech(plugins, config)
-    assistant, jobs = await build_assistant(plugins, config, JobFile(directory() / JOBS))
+    home = Registry()
+    assistant, jobs = await build_assistant(plugins, config, JobFile(directory() / JOBS), home)
     _warn(config)
+    await drive(plugins, config, home)
     access = Access(StateFiles(directory()))
     server = NodeServer(Voice(assistant, stt, tts), access)
     try:
@@ -271,9 +289,20 @@ async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:
 
 
 async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
-    assistant, jobs = await build_assistant(plugins, config)
+    home = Registry()
+    assistant, jobs = await build_assistant(plugins, config, home=home)
     _warn(config)
+    await drive(plugins, config, home)
     await chat(assistant, jobs, actor=Actor(node="cli"))
+
+
+async def drive(plugins: Sequence[Plugin], config: Config, home: Registry) -> None:
+    """Starts the hub's own device drivers, if its file names any: their devices join `home`."""
+    drivers, failed = start_drivers(plugins, config)
+    for name, reason in failed.items():
+        sys.stderr.write(f"felix: warning: {name} is off: {reason}\n")
+    if drivers:
+        home.report(HUB, await drivers.devices(), drivers)
 
 
 def _warn(config: Config) -> None:

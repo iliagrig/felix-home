@@ -1,9 +1,10 @@
 """Device drivers: a vendor's devices, behind one port. See docs/architecture/devices.md."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
-from felix_protocol import Device, DeviceState
+from felix_protocol import Device, DeviceState, Target
 
 
 class DeviceUnreachableError(Exception):
@@ -21,4 +22,28 @@ class DeviceDriver(Protocol):
 
     async def set(self, device: str, state: DeviceState) -> None:
         """Returns once the device reports `state`; raises DeviceUnreachableError."""
+        ...
+
+
+class SetFailure(StrEnum):
+    UNREACHABLE = "unreachable"
+    """The device didn't answer."""
+    OFFLINE = "offline"
+    """The node that reaches it isn't connected."""
+
+
+class Home(Protocol):
+    """The home's devices, as the caller's node sees them. The hub provides it."""
+
+    @property
+    def devices(self) -> Sequence[Device]:
+        """Every device the hub knows, ids as `<driver>:<id>`."""
+        ...
+
+    def find(self, target: Target) -> list[Device]:
+        """Those `target` names: in its room, else in the caller's node's, else in the home."""
+        ...
+
+    async def set(self, devices: Sequence[Device], state: DeviceState) -> Mapping[str, SetFailure]:
+        """Sets them all at once; returns those that failed, by id."""
         ...

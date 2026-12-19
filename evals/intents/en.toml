@@ -16,7 +16,6 @@ none = [
     "when does the train to London leave",
     "what time does the store close",
     "wake me up in an hour",
-    "turn off the light",
     "play some music",
     "how old are you",
     "tell me a joke",
@@ -133,3 +132,12 @@ none = [
 "what's the weather in Paris" = { zone = "Europe/Paris" }
 "weather in Tokyo" = { zone = "Asia/Tokyo" }
 "what's the weather in London tomorrow" = { day = "2026-12-18", zone = "Europe/London" }
+
+["devices.switch"]  # phrase = its arguments; devices as DEVICES in the eval names them
+"turn off the light" = { on = false, target = { kind = "light" } }
+"turn on the lights" = { on = true, target = { kind = "light" } }
+"turn on the desk lamp" = { on = true, target = { device = "Desk lamp" } }
+"switch off the fan" = { on = false, target = { device = "Fan" } }
+"turn the lights off in the office" = { on = false, target = { kind = "light", room = "Office" } }
+"turn off the bedroom lights" = { on = false, target = { kind = "light", room = "Bedroom" } }
+"please turn off all the plugs" = { on = false, target = { kind = "plug" } }
