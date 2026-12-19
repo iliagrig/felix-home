@@ -24,6 +24,10 @@ $ uv run felix chat
 Да: Кровать.
 > сделай розетку синей
 Розетка так не умеет.
+> сделай свет синим                # nothing on, seven lamps could
+Ничего не горит. Какой свет?
+> стол                             # a follow-up: the agent, with the conversation
+Сделал стол синим.
 ```
 
 Once, on the node at home:
@@ -186,7 +190,7 @@ async def state(args: Ask, ctx: Context) -> DevicesState: ...  # names of those 
 
 | Type | JSON Schema | Reads |
 |---|---|---|
-| `Brightness` | `"format": "brightness"` | «30 процентов», «на треть» as a level; «на полную», «на минимум»; «ярче», «темнее», «приглуши» as a step of 25 points |
+| `Brightness` | `"format": "brightness"` | «30 процентов», «на полную», «максимальная», «на минимум» as a level; «ярче», «темнее», «приглуши» as a step of 25 points. The rest, «яркость две трети», is the agent's |
 | `Shade` | `"format": "shade"` | A colour from the word list, «красный», «синим», as a hue; «тёплый», «белый», «холодный» as white |
 
 `devices.known` lists names, rooms, kinds and features for the [agent](agent.md); it has no examples, so phrases never match it. The agent sets any colour by hue, «бирюзовый» too, through `devices.adjust`, and reads the state through `devices.state`.
@@ -224,7 +228,8 @@ node → hub  {"type": "device_state", "request": 8, "state": {"on": true, "brig
 | Brightness and colour | A command each · one, `devices.adjust` | One: «сделай X ярче» and «сделай X синим» embed too close for the margin; the parsers tell them apart, as on and off |
 | Colours | A word list · any colour name · numbers | A list per language, a dozen colours and three whites; the agent sets the rest by hue |
 | «ярче», «темнее» | A step from the state · fixed levels | 25 points from the state the device reports, read first: one more LAN round trip, ~0.1 s |
-| A light that's off, told a colour or brightness | Stays off · turns on | Turns on: «сделай синим» means to see blue |
+| A light that's off, told a colour or brightness | Stays off · turns on | Turns on, already blue: «сделай кровать синей» means to see blue |
+| A kind, «сделай свет синим», «яркость 30 процентов» | Every light · those on · ask | Those on, as the user sees them; their states are read first, at once. None on: the only one that can, turned on; several, Felix asks, «Ничего не горит. Какой свет?», and the agent takes the answer as a follow-up, with the conversation ([agent](agent.md#conversation)) |
 | A device without the feature | Fail · skip it | Skip it; if none of the target can, «Розетка так не умеет» |
 | State | Read when asked · reports over held connections | Read when asked: held connections lock out the app on some devices. Reports come with the dashboard |
 | Names in replies | Inflected · nominative only · none | A success names nothing: the user just said it. A failure starts with the name as the app has it: «Гирлянда не отвечает». The agent words its own |
