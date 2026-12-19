@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Final, Protocol
 
 from felix_device_tuya.cloud import CloudError
@@ -62,26 +62,41 @@ class Tuya:
         ]
 
     async def set(self, device: str, state: DeviceState) -> None:
-        if state.on is None:
+        if (on := state.on) is None:
             return
+        linked = self._linked(device)
+        await self._either(
+            linked,
+            lambda found: self._lan.set(linked, found, on),
+            lambda: self._cloud.send(linked.id, linked.switch, on),
+        )
+
+    def _linked(self, device: str) -> LinkedDevice:
         if (linked := self._devices.get(device)) is None:
             raise DeviceUnreachableError(f"no Tuya device {device}: run felix-tuya link again")
+        return linked
+
+    async def _either[T](
+        self,
+        linked: LinkedDevice,
+        lan: Callable[[Found], Awaitable[T]],
+        cloud: Callable[[], Awaitable[T]],
+    ) -> T:
+        """On the LAN, else through the cloud; raises DeviceUnreachableError."""
         try:
-            await self._set_local(linked, state.on)
+            return await self._on_lan(linked, lan)
         except LanError as error:
             if not self._use_cloud:
                 raise DeviceUnreachableError(f"{linked.name}: {error}") from None
             log.info("%s: %s; through the cloud", linked.name, error)
-        else:
-            return
         try:
             async with asyncio.timeout(CLOUD_WITHIN):
-                await self._cloud.send(linked.id, linked.switch, state.on)
+                return await cloud()
         except (CloudError, TimeoutError) as error:
             why = str(error) or f"no answer within {CLOUD_WITHIN:g} s"
             raise DeviceUnreachableError(f"{linked.name}: the cloud: {why}") from None
 
-    async def _set_local(self, linked: LinkedDevice, on: bool) -> None:
+    async def _on_lan[T](self, linked: LinkedDevice, lan: Callable[[Found], Awaitable[T]]) -> T:
         if linked.dp is None:
             raise LanError("takes commands only through the cloud")
         failed = self._failed.get(linked.id)
@@ -91,11 +106,12 @@ class Tuya:
             self._lan.ask()
             raise LanError("not heard on this network")
         try:
-            await self._lan.set(linked, found, on)
+            answer = await lan(found)
         except LanError:
             self._failed[linked.id] = time.monotonic()
             raise
         self._failed.pop(linked.id, None)
+        return answer
 
     async def _start(self) -> None:
         await self._lan.listen()

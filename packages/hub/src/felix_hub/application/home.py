@@ -2,7 +2,7 @@
 
 import asyncio
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Final, Protocol
 
 from felix_protocol import Actor, Device, DeviceState, Target
@@ -94,19 +94,23 @@ class Registry:
         return HomeView(self, self._rooms.get(actor.node))
 
     async def set(self, device: str, state: DeviceState) -> DeviceFailure | None:
+        return await self._through(device, lambda link: link.set(device, state), SET_WITHIN)
+
+    async def _through[T](
+        self, device: str, ask: Callable[[DeviceLink], Awaitable[T]], within: float
+    ) -> T | DeviceFailure:
         link = self._links.get(self._owners.get(device, ""))
         if link is None:
             return DeviceFailure.OFFLINE
         try:
-            async with asyncio.timeout(SET_WITHIN):
-                await link.set(device, state)
+            async with asyncio.timeout(within):
+                return await ask(link)
         except DeviceUnreachableError as error:
             log.info("%s: unreachable: %s", device, error)
             return DeviceFailure.UNREACHABLE
         except TimeoutError:
-            log.info("%s: unreachable: no answer within %g s", device, SET_WITHIN)
+            log.info("%s: unreachable: no answer within %g s", device, within)
             return DeviceFailure.UNREACHABLE
-        return None
 
 
 class HomeView:
