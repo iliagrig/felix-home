@@ -87,6 +87,10 @@ ignore_missing_imports = true
 module = ["onnxruntime"]  # no types; only the wake word plugin uses it
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["tinytuya", "tuya_sharing"]  # no types; only the tuya plugin uses them
+ignore_missing_imports = true
+
 [tool.pytest]
 strict = true
 addopts = ["--import-mode=importlib", "-m", "not live", "--ignore=training"]
@@ -106,6 +110,7 @@ root_packages = [
     "felix_skill_devices",
     "felix_skill_timers",
     "felix_skill_weather",
+    "felix_device_tuya",
     "felix_embedding_fastembed",
     "felix_langid_lingua",
     "felix_llm_anthropic",
@@ -159,6 +164,7 @@ source_modules = [
     "felix_skill_devices",
     "felix_skill_timers",
     "felix_skill_weather",
+    "felix_device_tuya",
     "felix_embedding_fastembed",
     "felix_langid_lingua",
     "felix_llm_anthropic",

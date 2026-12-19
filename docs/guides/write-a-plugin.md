@@ -91,6 +91,8 @@ def embedder() -> Embedder:
 
 The hub calls the factory only if it picks this plugin, so load models there, not at import. A factory can ask for the plugin's settings, like a command.
 
+A `DeviceDriver` reaches devices of one vendor; it runs on the role whose config file has its table, `[plugins.<name>]`, beside every other driver ([devices](../architecture/devices.md#api)). Keys from linking an account go in `state_dir("<name>")`, readable by its user only.
+
 ## Test
 
 Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules.

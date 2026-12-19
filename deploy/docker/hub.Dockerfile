@@ -5,6 +5,7 @@
 # The hub and the plugins it runs; tests/repo checks the list against the plugins.
 ARG PACKAGES="\
     --package felix-hub \
+    --package felix-device-tuya \
     --package felix-embedding-fastembed \
     --package felix-langid-lingua \
     --package felix-llm-anthropic \
