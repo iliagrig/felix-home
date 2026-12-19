@@ -14,6 +14,16 @@ $ uv run felix chat
 Гирлянда не отвечает.
 > включи свет в спальне            # the Mac at home is asleep
 Устройства дома сейчас недоступны.
+> сделай кровать синей
+Сделал.
+> яркость 30 процентов             # the node's room
+Сделал.
+> тёплый свет
+Сделал.
+> горит ли свет в спальне?
+Да: Кровать.
+> сделай розетку синей
+Розетка так не умеет.
 ```
 
 Once, on the node at home:
@@ -73,9 +83,9 @@ sequenceDiagram
 | Slice | Adds | Phrases |
 |---|---|---|
 | 1 | The port, registry and messages; on and off; `tuya`: link, LAN, cloud fallback; lights, strips, plugs | «включи люстру», «выключи свет на кухне», «выключи свет» |
-| 2 | Brightness, colour, white; the state; devices report changes | «яркость 30 процентов», «сделай синим», «в коридоре горит свет?» |
+| 2 | Brightness, colour, white; the state, read when asked | «яркость 30 процентов», «сделай синим», «тёплый свет», «ярче», «в спальне горит свет?» |
 | 3 | Scenes from Smart Life | «включи режим кино» |
-| Later | Heating: the radiator head; devices behind a Tuya gateway | «поставь батарею на 21», «сколько градусов в спальне» |
+| Later | Devices report changes, over held connections: for the dashboard and automations. Heating: the radiator head; devices behind a Tuya gateway | «поставь батарею на 21», «сколько градусов в спальне» |
 
 ## Tuya
 
@@ -85,6 +95,8 @@ sequenceDiagram
 | Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard |
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
+| Light | `work_mode`, then `bright_value`, `temp_value` or `colour_data`, `_v2` or not, scaled to the ranges the cloud lists per device, such as 10–1000. In colour mode, brightness is the colour's value. On the LAN, through tinytuya's `BulbDevice`, which knows Tuya's three bulb layouts and their colour encodings |
+| State | `status()` on the LAN, else the cloud's status; the same fallback as a set |
 | Fall back | No answer within 1 s a step, connecting or answering; a device not heard; one without local control, such as one asleep on a battery or behind a gateway: the cloud, if `cloud` is on. A device that failed on the LAN goes straight to the cloud for 10 minutes |
 | Refresh | At each start, if the cloud answers within 30 s: names, rooms and keys changed in the app. Re-pairing a device changes its key |
 
@@ -111,10 +123,34 @@ A driver, in `felix-sdk`:
 ```python
 class DeviceDriver(Protocol):
     async def devices(self) -> Sequence[Device]:
-        """Device(id, name, room, kind): as the vendor's app names them."""
+        """Device(id, name, room, kind, features): as the vendor's app names them."""
 
     async def set(self, device: str, state: DeviceState) -> None:
         """Returns once the device reports `state`; raises DeviceUnreachableError."""
+
+    async def state(self, device: str) -> DeviceState:  # slice 2
+        """As the device reports it now; raises DeviceUnreachableError."""
+```
+
+What a device can do and be, in `felix-protocol`; each field is optional, and None leaves it be:
+
+```python
+class Feature(StrEnum):
+    BRIGHTNESS = "brightness"
+    COLOUR = "colour"
+    WHITE = "white"           # warm to cold
+
+
+class Colour(BaseModel):
+    hue: float                # 0–360
+    saturation: float         # 0–1
+
+
+class DeviceState(BaseModel):
+    on: bool | None = None
+    brightness: float | None = None   # 0.01–1
+    colour: Colour | None = None      # colour mode
+    white: float | None = None        # white mode: 0 warm, 1 cold
 ```
 
 The skill reads `on` and a `Target` from the phrase ([intents](intents.md#arguments)), and finds and sets devices through `ctx.home`:
@@ -131,7 +167,29 @@ async def switch(args: Switch, ctx: Context) -> DevicesSwitched | DeviceUnreacha
     failed = await ctx.home.set(devices, DeviceState(on=args.on))  # by id: unreachable, offline
 ```
 
-`devices.known` lists names, rooms and kinds for the [agent](agent.md); it has no examples, so phrases never match it.
+Slice 2 adds two commands. Brightness and colour share one, as on and off do:
+
+```python
+class Adjust(BaseModel):
+    target: DeviceTarget
+    brightness: Brightness | None = None  # «30 процентов», «на полную», «ярче», «приглуши»
+    colour: Shade | None = None           # «синим», «тёплый», «холодный белый»
+
+
+@plugin.command(examples=["сделай X синим", "яркость X 30 процентов", "сделай свет теплее", …])
+async def adjust(args: Adjust, ctx: Context) -> DevicesAdjusted | CantAdjust | …: ...
+
+
+@plugin.command(examples=["горит ли свет на X", "is the X on", …])
+async def state(args: Ask, ctx: Context) -> DevicesState: ...  # names of those on, count of the rest
+```
+
+| Type | JSON Schema | Reads |
+|---|---|---|
+| `Brightness` | `"format": "brightness"` | «30 процентов», «на треть» as a level; «на полную», «на минимум»; «ярче», «темнее», «приглуши» as a step of 25 points |
+| `Shade` | `"format": "shade"` | A colour from the word list, «красный», «синим», as a hue; «тёплый», «белый», «холодный» as white |
+
+`devices.known` lists names, rooms, kinds and features for the [agent](agent.md); it has no examples, so phrases never match it. The agent sets any colour by hue, «бирюзовый» too, through `devices.adjust`, and reads the state through `devices.state`.
 
 Between node and hub, subprotocol `felix.v1` grows:
 
@@ -140,6 +198,8 @@ node → hub  {"type": "hello", "node": "mac", "room": "Гостиная", "capa
 node → hub  {"type": "devices", "devices": [{"id": "tuya:bf3a…", "name": "Люстра", "room": "Гостиная", "kind": "light"}]}
 hub → node  {"type": "set_device", "request": 7, "device": "tuya:bf3a…", "state": {"on": false}}
 node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreachable"
+hub → node  {"type": "get_device", "request": 8, "device": "tuya:bf3a…"}                    # slice 2
+node → hub  {"type": "device_state", "request": 8, "state": {"on": true, "brightness": 0.3}}  # or "error"
 ```
 
 - `devices` follows each `hello` and replaces what the node reported before.
@@ -161,9 +221,15 @@ node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreac
 | A lamp called «Свет» | A name · the kind | The kind: «погаси свет в гостиной» means the lights there, not the lamp «Свет» in the kitchen |
 | «выключи свет» without a room | The whole home · the node's room · ask | The node's room; a node without one means the whole home |
 | A room the home hasn't, «на кухне» | The node's room · the agent | The agent: it knows the rooms as named, «Hauptschlafzimmer» for «спальня», and asks otherwise. The node's room would switch off the wrong lights |
+| Brightness and colour | A command each · one, `devices.adjust` | One: «сделай X ярче» and «сделай X синим» embed too close for the margin; the parsers tell them apart, as on and off |
+| Colours | A word list · any colour name · numbers | A list per language, a dozen colours and three whites; the agent sets the rest by hue |
+| «ярче», «темнее» | A step from the state · fixed levels | 25 points from the state the device reports, read first: one more LAN round trip, ~0.1 s |
+| A light that's off, told a colour or brightness | Stays off · turns on | Turns on: «сделай синим» means to see blue |
+| A device without the feature | Fail · skip it | Skip it; if none of the target can, «Розетка так не умеет» |
+| State | Read when asked · reports over held connections | Read when asked: held connections lock out the app on some devices. Reports come with the dashboard |
 | Names in replies | Inflected · nominative only · none | A success names nothing: the user just said it. A failure starts with the name as the app has it: «Гирлянда не отвечает». The agent words its own |
 | Tuya library | tinytuya · own asyncio protocol · localtuya's | tinytuya (MIT): protocols 3.1–3.5, maintained. It blocks, so calls run in threads |
-| Connection | Held open · per command | Per command in slice 1: some devices take one local connection at a time, and a held one locks out the app's. Held, for reports, in slice 2 |
+| Connection | Held open · per command | Per command: some devices take one local connection at a time, and a held one locks out the app's. Held, for reports, [later](#slices) |
 | Cloud | Never · fallback · only | Fallback, `cloud = true` by default: a battery device answers only through the cloud. `false` keeps every command on the LAN |
 | Keys at rest | Environment · the plugin's state file | A file in the node's state, `$XDG_STATE_HOME/felix/tuya/linked.json`, only its user may read it: keys come from linking, not from a person, and a home has dozens |
 | How a plugin finds its state | Its own path · the sdk names it | The sdk: `state_dir("tuya")`, the same for the driver and `felix-tuya link` |
@@ -187,7 +253,7 @@ The client id is a constant in the plugin. Switching it touches only linking: ho
 
 | Concern | Answer |
 |---|---|
-| Languages: what the user says and hears | Names and rooms as the app has them, in any language; stems in `en` and `ru`. Kind words, «свет», «розетка», "light", "plug", from each language's word list. Replies in each pack |
+| Languages: what the user says and hears | Names and rooms as the app has them, in any language; stems in `en` and `ru`. Kind, colour and brightness words, «свет», «синий», «ярче», "light", "blue", "brighter", from each language's word list. Replies in each pack |
 | Time: zones, daylight saving | Doesn't apply |
 | Errors: what the user hears, what the logs get | A name or room Felix doesn't know: the parser finds nothing, so the agent answers. No answer on the LAN or the cloud: `unreachable`, «Гирлянда не отвечает». Some of several fail: the first failure is said. The node off: `devices_offline`. Each failure is logged with the device's id and IP |
 | Offline: what works without internet | Everything, with a hub at home and `cloud = false`, once linked. A hub on a VPS needs the internet anyway |
@@ -196,7 +262,7 @@ The client id is a constant in the plugin. Switching it touches only linking: ho
 | Latency: how long, against which budget | The LAN set, plus a hub–node round trip, within the 1 s budget: 0.06–0.4 s measured [at home](#tuya). A fallback waits up to 2 s on the LAN, then 2.5 s for the cloud: within the hub's 5 |
 | Config: what is configurable | `[node] room`; `[plugins.tuya] cloud` |
 | Tests: how we check it, evals included | The driver against a fake LAN and a fake cloud: set, timeout, fallback, `cloud = false`, unknown category. The parser on tables in `en` and `ru`. Intent evals with device names. End to end: a hub and a node with a fake driver; the node dropping mid-command. Live: the user's bulbs, strips and plugs, through the Mac |
-| Plugin authors: what they have to write | A driver: a `DeviceDriver` provider that lists devices and sets a state. No phrases, no words |
+| Plugin authors: what they have to write | A driver: a `DeviceDriver` provider that lists devices with their features, sets a state and reads it. No phrases, no words. Slice 2 adds `state()`: `felix-sdk` 0.2, a breaking change for drivers |
 
 ## Out of scope
 
