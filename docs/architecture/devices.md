@@ -142,19 +142,19 @@ What a device can do and be, in `felix-protocol`; each field is optional, and No
 class Feature(StrEnum):
     BRIGHTNESS = "brightness"
     COLOUR = "colour"
-    WHITE = "white"           # warm to cold
+    WHITE = "white"  # warm to cold
 
 
 class Colour(BaseModel):
-    hue: float                # 0–360
-    saturation: float         # 0–1
+    hue: float  # 0–360
+    saturation: float  # 0–1
 
 
 class DeviceState(BaseModel):
     on: bool | None = None
-    brightness: float | None = None   # 0.01–1
-    colour: Colour | None = None      # colour mode
-    white: float | None = None        # white mode: 0 warm, 1 cold
+    brightness: float | None = None  # 0.01–1
+    colour: Colour | None = None  # colour mode
+    white: float | None = None  # white mode: 0 warm, 1 cold
 ```
 
 The skill reads `on` and a `Target` from the phrase ([intents](intents.md#arguments)), and finds and sets devices through `ctx.home`:
