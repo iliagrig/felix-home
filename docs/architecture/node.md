@@ -75,10 +75,11 @@ A node declares what it can do and gets only those messages:
 |---|---|---|---|
 | `audio_in` | A phrase's audio | The end of its turn | Now |
 | `audio_out` | | Answers' audio, and [announcements](jobs.md) such as a timer's end | Now |
-| `tools` | Results of commands | Commands to run: `invoke`, `cancel` ([0007](../adr/0007-plugins-in-any-language.md)) | With the smart home |
-| `events` | Changes, such as a lamp switched by hand | | With the smart home |
+| `devices` | Its drivers' devices, and how setting one went | States to set | With [devices](devices.md) |
+| `tools` | Results of commands | Commands to run: `invoke`, `cancel` ([0007](../adr/0007-plugins-in-any-language.md)) | With plugins in other languages |
+| `events` | Changes | | With plugins in other languages |
 
-The hub decides which node runs a command; it needn't be the one that heard it. "Turn off the kitchen light", said in the bedroom, runs on the node that reaches the kitchen lamp.
+The node that sets a device needn't be the one that heard: "turn off the kitchen light", said in the bedroom, goes to the node that reaches the kitchen lamp ([devices](devices.md)).
 
 ## Protocol
 
@@ -283,10 +284,10 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 ## Out of scope
 
 - Joining from the admin panel, by a QR code or a code Felix says aloud: with the panel.
-- What each node may do, such as which devices it reaches: with `tools`.
+- What each node may do: with users and permissions.
 - TLS in the hub, for a setup without a proxy: when one needs it.
 - Wake word: [its own doc](wakeword.md).
-- `tools` and `events`: with the smart home.
+- `tools` and `events`: with plugins in other languages.
 - Opus: if the measured link needs it.
 - Finding the hub on the local network: the invite names it.
 - The messages' JSON Schema for other languages: with the first node in another language, as [0007](../adr/0007-plugins-in-any-language.md) asks.

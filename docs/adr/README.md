@@ -19,6 +19,7 @@
 | [0015](0015-nodes-join-with-an-invite.md) | Nodes join with an invite and keep their own token | Accepted |
 | [0016](0016-wake-words-baked-and-rated-per-word.md) | Wake words baked and rated per word, on clean data | Proposed |
 | [0017](0017-conversations-memory-per-node-and-follow-ups.md) | Conversations: a memory per node and follow-ups without the name | Proposed |
+| [0018](0018-devices-behind-one-port-on-the-role-that-reaches-them.md) | Devices behind one port, on the role that reaches them | Proposed |
 
 ## Rules
 

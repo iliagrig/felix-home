@@ -1,0 +1,184 @@
+# Devices
+
+Lights, plugs and heating at home, by voice, through the node that reaches them on the home network. Tuya comes first ([0018](../adr/0018-devices-behind-one-port-on-the-role-that-reaches-them.md)).
+
+## Goal
+
+```
+$ uv run felix chat
+> включи люстру
+Включил.
+> выключи свет на кухне
+Выключил 2 устройства.
+> выключи гирлянду
+Гирлянда не отвечает.
+> включи свет в спальне            # the Mac at home is asleep
+Устройства дома сейчас недоступны.
+```
+
+Once, on the node at home:
+
+```
+$ uv run felix-tuya link
+User code (Smart Life → Me → Settings → Account and Security → User Code): ab12cd
+Scan this in Smart Life: [QR]
+Linked 5 devices, 5 found on this network:
+  Люстра      Гостиная   light
+  Лента       Гостиная   light
+  Свет        Кухня      light
+  Гирлянда    Гостиная   plug
+  Чайник      Кухня      plug
+```
+
+## Flow
+
+```mermaid
+flowchart LR
+    subgraph VPS
+        H["Hub<br/>skill devices, registry"]
+    end
+    subgraph Home["Home network"]
+        N["Node: Mac, later the Pi<br/>plugin tuya"] -->|"LAN, TCP 6668"| D["Bulbs, strips, plugs"]
+    end
+    H <-->|WebSocket| N
+    N -. "link once; fallback" .-> C["Tuya cloud"]
+```
+
+```mermaid
+sequenceDiagram
+    participant S as devices.turn_off
+    participant H as Hub registry
+    participant N as Node at home
+    participant D as Lamp
+    participant C as Tuya cloud
+    S->>H: Кухня, light
+    H->>N: set_device, off, for each lamp
+    N->>D: LAN
+    alt no answer in 1 s, cloud on
+        N->>C: the same, through the cloud
+    end
+    N-->>H: device_set
+    H-->>S: 2 switched
+```
+
+- A **driver** reaches devices of one vendor: the plugin `tuya` is one. It runs where its role's config enables it: on the node at home, or on the hub when the hub is at home.
+- The skill `devices` owns phrases, examples and replies for every vendor. Drivers write no words ([0013](../adr/0013-plugins-return-data-hub-picks-words.md)).
+- The hub keeps a registry: each device, its node, and the node's room. It outlives restarts, so with the node off Felix still knows «люстра» and says it can't reach it.
+- A set succeeds once the device reports the new state, as [0004](../adr/0004-commands-run-as-jobs.md) asks: its reply on the LAN carries it.
+- Keys stay at home: the hub gets names, rooms and kinds.
+
+## Slices
+
+| Slice | Adds | Phrases |
+|---|---|---|
+| 1 | The port, registry and messages; on and off; `tuya`: link, LAN, cloud fallback; lights, strips, plugs | «включи люстру», «выключи свет на кухне», «выключи свет» |
+| 2 | Brightness, colour, white; the state; devices report changes | «яркость 30 процентов», «сделай синим», «в коридоре горит свет?» |
+| 3 | Heating: the radiator head; devices behind a Tuya gateway | «поставь батарею на 21», «сколько градусов в спальне» |
+| 4 | Scenes from Smart Life | «включи режим кино» |
+
+## Tuya
+
+| Step | How |
+|---|---|
+| Link | `felix-tuya link`: the user code from Smart Life, a QR scanned in the app. The cloud returns each device's name, room, category, local key and data points |
+| Find | UDP broadcasts on 6666 and 6667 give each device's IP and protocol version, 3.1 to 3.5. Again at each start, as IPs change |
+| Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
+| Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
+| Fall back | No answer in 1 s, or a device without local control, such as one asleep on a battery: the cloud, if `cloud` is on |
+| Refresh | At each start, if the cloud answers: names, rooms and keys changed in the app. Re-pairing a device changes its key |
+
+## API
+
+```toml
+# node.toml, on the node at home
+[node]
+room = "Гостиная"   # «выключи свет» said here means this room
+
+[plugins.tuya]
+cloud = true        # when the LAN fails, go through Tuya's cloud
+```
+
+A driver, in `felix-sdk`:
+
+```python
+class DeviceDriver(Protocol):
+    async def devices(self) -> Sequence[Device]:
+        """Device(id, name, room, kind, features): as the vendor's app names them."""
+
+    async def set(self, device: str, state: DeviceState) -> None:
+        """Raises DeviceUnreachable."""
+```
+
+The skill reads a `Target` from the phrase: a device, or a kind in a room or the whole home.
+
+```python
+@plugin.command(examples=["turn on the X", "включи X", "включи свет на X"])
+async def turn_on(which: Which, ctx: Context) -> Switched | Unreachable | DevicesOffline:
+    """Turn on lights, plugs and switches by name, room or kind."""
+    return await ctx.home.set(which.target, DeviceState(on=True))
+```
+
+Between node and hub, subprotocol `felix.v1` grows:
+
+```
+node → hub  {"type": "hello", "node": "mac", "room": "Гостиная", "capabilities": ["audio_in", "audio_out", "devices"]}
+node → hub  {"type": "devices", "devices": [{"id": "tuya:bf3a…", "name": "Люстра", "room": "Гостиная", "kind": "light", "features": ["on_off"]}]}
+hub → node  {"type": "set_device", "request": 7, "device": "tuya:bf3a…", "state": {"on": false}}
+node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreachable"
+```
+
+## Decisions
+
+| Question | Options | Choice, and why |
+|---|---|---|
+| Where drivers run | The hub · the node at home · either, by config | Either: the LAN needs a machine at home, and a hub at home is one. [0018](../adr/0018-devices-behind-one-port-on-the-role-that-reaches-them.md) |
+| Phrases per vendor | Each driver has commands · one skill over a port | One skill: examples and replies once; Hue or Zigbee later add a driver, not phrases |
+| Node to hub | Commands over `tools` · `devices` messages | `devices`: the node serves a port, not commands. `tools` stays for plugins in other languages ([0007](../adr/0007-plugins-in-any-language.md)) |
+| Several drivers | One per port, as [0008](../adr/0008-providers-with-fallbacks.md) · all at once | All at once: a home has Tuya and Hue side by side |
+| Names in phrases | As said · heard as X | X, as places in [intents](intents.md#arguments): «включи X» matches whatever the lamp is called |
+| Russian forms | Word lists · Snowball stems · pymorphy3 | Snowball (`snowballstemmer`, BSD-3-Clause): «люстру» and «Люстра» share «люстр», «на кухне» and «Кухня» share «кухн»; pure Python, 20+ languages. pymorphy3 is Russian only and ships dictionaries |
+| «выключи свет» without a room | The whole home · the node's room · ask | The node's room; a node without one means the whole home |
+| Names in replies | Inflected · nominative only · none | A success names nothing: the user just said it. A failure starts with the name as the app has it: «Гирлянда не отвечает». The agent words its own |
+| Tuya library | tinytuya · own asyncio protocol · localtuya's | tinytuya (MIT): protocols 3.1–3.5, maintained. It blocks, so calls run in threads |
+| Connection | Held open · per command | Per command in slice 1: some devices take one local connection at a time, and a held one locks out the app's. Held, for reports, in slice 2 |
+| Cloud | Never · fallback · only | Fallback, `cloud = true` by default: a battery device answers only through the cloud. `false` keeps every command on the LAN |
+| Keys at rest | Environment · the plugin's state file | A file in the node's state, `$XDG_STATE_HOME/felix/tuya/`, only its user may read it: keys come from linking, not from a person, and a home has dozens |
+| How a plugin finds its state | Its own path · the sdk names it | The sdk: `state_dir("tuya")`, the same for the driver and `felix-tuya link` |
+| Linking | A command of the node · the plugin's own CLI · the dashboard | `felix-tuya link` from the plugin's package: the node needs no plugin commands. The dashboard replaces it |
+| **Open:** whose app registration links | Home Assistant's · a Tuya developer account per user · Felix's own | See [below](#open-whose-registration-links) |
+
+### Open: whose registration links
+
+Tuya's QR login, through [tuya-device-sharing-sdk](https://github.com/tuya/tuya-device-sharing-sdk) (MIT), is Tuya's API for Home Assistant: it takes HA's client id and calls `…/home-assistant/qrcode/tokens`.
+
+| Option | For the user | Catch |
+|---|---|---|
+| Home Assistant's id | A QR, a minute | Felix poses as Home Assistant: fine at home, not for a public release |
+| A Tuya developer account per user | An IoT platform project, ~15 minutes, as `tinytuya wizard` does | Its cloud API trial lapses every few months; the LAN keeps working |
+| Felix's own registration with Tuya | A QR, a minute | Tuya has to grant one; unknown if and when |
+
+Only linking changes between them: finding and setting devices stay the same.
+
+## Checklist
+
+| Concern | Answer |
+|---|---|
+| Languages: what the user says and hears | Names and rooms as the app has them, in any language; stems in `en` and `ru`. Kind words, «свет», «розетка», "light", "plug", from each language's word list. Replies in each pack |
+| Time: zones, daylight saving | Doesn't apply |
+| Errors: what the user hears, what the logs get | A name Felix doesn't know: the parser finds nothing, so the agent answers. No answer on the LAN or the cloud: `unreachable`, «Гирлянда не отвечает». Some of several fail: the first failure is said. The node off: `devices_offline`. Each failure is logged with the device's id and IP |
+| Offline: what works without internet | Everything, with a hub at home and `cloud = false`, once linked. A hub on a VPS needs the internet anyway |
+| Users: who asked, what they may do | Whoever a node hears may switch any device. Permissions come with users; locks and cameras wait for them |
+| Security: untrusted input, secrets | Local keys and the Tuya session stay on the node, readable by its user only. The hub sees names, rooms and kinds. Names from the app reach the agent as data |
+| Latency: how long, against which budget | Measured in slice 1: the LAN set, plus a hub–node round trip, within the 1 s budget. A fallback adds up to 1 s of waiting plus the cloud call |
+| Config: what is configurable | `[node] room`; `[plugins.tuya] cloud` |
+| Tests: how we check it, evals included | The driver against a fake LAN and a fake cloud: set, timeout, fallback, `cloud = false`, unknown category. The parser on tables in `en` and `ru`. Intent evals with device names. End to end: a hub and a node with a fake driver; the node dropping mid-command. Live: the user's bulbs, strips and plugs, through the Mac |
+| Plugin authors: what they have to write | A driver: a `DeviceDriver` provider that lists devices and sets a state. No phrases, no words |
+
+## Out of scope
+
+- Setup from the dashboard: with the dashboard.
+- Names other than the app's: «большой свет» for «Люстра».
+- Automations: «когда я ухожу», on a schedule. «Выключи свет через час» comes as a job handler ([jobs](jobs.md)).
+- Two nodes at home reaching the same device.
+- Locks, cameras, alarms: they need permissions and confirmation.
+- Other vendors: Hue, Zigbee2MQTT, Matter. Each is a driver.
