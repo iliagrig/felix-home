@@ -238,6 +238,15 @@ class DevicesSwitched(Reply, frozen=True):
     count: int = Field(ge=1)
 
 
+class DevicesState(Reply, frozen=True):
+    """Of the devices asked about, the names of those on, as their app has them, each once; how
+    many are off."""
+
+    kind: Literal["devices_state"] = "devices_state"
+    on: tuple[str, ...]
+    off: int = Field(ge=0)
+
+
 class DeviceUnreachable(Reply, frozen=True):
     """The device `name`d as its app has it didn't answer: the first of those that didn't."""
 
@@ -285,6 +294,7 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     NoSuchAlarm,
     WhichAlarm,
     DevicesSwitched,
+    DevicesState,
     DeviceUnreachable,
     DevicesOffline,
     NoDevices,

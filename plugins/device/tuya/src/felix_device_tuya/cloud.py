@@ -23,6 +23,8 @@ KINDS: Final = {
     "kg": DeviceKind.SWITCH,
 }
 """By Tuya's category."""
+DETAIL: Final = "/v1.0/m/life/ha/devices/detail"
+"""A device's details, its status among them, as the sharing SDK asks for them."""
 SWITCHES: Final = ("switch_led", "switch_1", "switch")
 """On/off data points, the first a device has."""
 
@@ -55,6 +57,11 @@ class Cloud:
         async with self._lock:
             await asyncio.to_thread(self._send, device, code, value)
 
+    async def status(self, device: str) -> dict[str, object]:
+        """Its data points by code, as it last reported them to the cloud."""
+        async with self._lock:
+            return await asyncio.to_thread(self._status, device)
+
     def _devices(self) -> tuple[list[LinkedDevice], list[str]]:
         try:
             self._manager.update_device_cache()
@@ -84,6 +91,23 @@ class Cloud:
             raise CloudError(_why(error)) from error
         if not response or response.get("result") is False:
             raise CloudError(f"refused the command: {response}")
+
+    def _status(self, device: str) -> dict[str, object]:
+        try:
+            response = self._manager.customer_api.get(DETAIL, {"devIds": device})
+        except Exception as error:  # the SDK raises whatever its parsing hits
+            raise CloudError(_why(error)) from error
+        if not response or not response.get("success"):
+            raise CloudError(f"refused the request: {response}")
+        try:
+            [found] = response["result"]
+            online = found.get("online", True)
+            status = {str(item["code"]): item["value"] for item in found["status"]}
+        except (AttributeError, KeyError, TypeError, ValueError) as error:
+            raise CloudError(f"a status not as expected: {_why(error)}") from error
+        if not online:
+            raise CloudError("offline")
+        return status
 
 
 def from_cloud(device: CustomerDevice, room: str | None) -> LinkedDevice | str:

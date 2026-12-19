@@ -9,6 +9,7 @@ from felix_sdk.testing import FakeContext, FakeHome
 from felix_skill_devices import plugin
 
 SWITCH = plugin.commands["devices.switch"]
+STATE = plugin.commands["devices.state"]
 KNOWN = plugin.commands["devices.known"]
 
 CHANDELIER = Device(id="tuya:1", name="Люстра", room="Гостиная", kind=DeviceKind.LIGHT)
@@ -68,6 +69,26 @@ def test_a_target_names_a_device_or_a_kind(target: JsonValue) -> None:
     with pytest.raises(CommandError) as error:
         switch(FakeHome(HOME), {"on": True, "target": target})
     assert error.value.code == ErrorCode.INVALID_ARGS
+
+
+def state(home: FakeHome, target: JsonValue) -> JsonValue:
+    return asyncio.run(STATE.run(FakeContext(home=home), {"target": target}))
+
+
+def test_a_state_names_those_on_and_counts_the_rest() -> None:
+    twin = Device(id="tuya:5", name="Лента", room="Гостиная", kind=DeviceKind.LIGHT)
+    on = DeviceState(on=True)
+    home = FakeHome((*HOME, twin), room="Гостиная", now={"tuya:2": on, "tuya:5": on})
+    assert state(home, {"kind": "light"}) == {"kind": "devices_state", "on": ["Лента"], "off": 1}
+    assert state(home, {"device": "Люстра"}) == {"kind": "devices_state", "on": [], "off": 1}
+
+
+def test_a_state_says_the_first_device_that_fails() -> None:
+    home = FakeHome(HOME, room="Гостиная", failures={"tuya:2": DeviceFailure.UNREACHABLE})
+    assert state(home, {"kind": "light"}) == {"kind": "device_unreachable", "name": "Лента"}
+    away = FakeHome(HOME, failures={"tuya:1": DeviceFailure.OFFLINE})
+    assert state(away, {"device": "Люстра"}) == {"kind": "devices_offline"}
+    assert state(away, {"device": "Торшер"}) == {"kind": "no_devices"}
 
 
 def test_the_agent_learns_the_names() -> None:

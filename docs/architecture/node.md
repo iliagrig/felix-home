@@ -100,7 +100,7 @@ hub → node  {"type": "announce_end"}
 hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins, then the hub closes
 ```
 
-A node with `devices` also says its `room` in `hello` and exchanges `devices`, `set_device` and `device_set`: [devices](devices.md#api).
+A node with `devices` also says its `room` in `hello` and exchanges `devices`, `set_device`, `device_set`, `get_device` and `device_got`: [devices](devices.md#api).
 
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.

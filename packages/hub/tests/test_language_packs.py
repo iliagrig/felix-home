@@ -29,6 +29,7 @@ from felix_protocol import (
     CurrentTime,
     DaysUntil,
     DevicesOffline,
+    DevicesState,
     DevicesSwitched,
     DeviceUnreachable,
     ListedAlarm,
@@ -90,6 +91,7 @@ SAMPLES: dict[type[Reply], Reply] = {
     NoSuchAlarm: NoSuchAlarm(time=time(7)),
     WhichAlarm: WhichAlarm(),
     DevicesSwitched: DevicesSwitched(on=True, count=2),
+    DevicesState: DevicesState(on=("Кровать",), off=1),
     DeviceUnreachable: DeviceUnreachable(name="Люстра"),
     DevicesOffline: DevicesOffline(),
     NoDevices: NoDevices(),
@@ -517,6 +519,25 @@ PM = "\N{NARROW NO-BREAK SPACE}PM"
 )
 def test_an_alarm_is_said_with_its_day_and_the_homes_time(reply: Reply, ru: str, en: str) -> None:
     replies = Replies(PACKS, default="en", zone=VIENNA)
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
+
+
+@pytest.mark.parametrize(
+    ("reply", "ru", "en"),
+    [
+        (DevicesState(on=(), off=1), "Нет.", "No."),
+        (DevicesState(on=(), off=3), "Нет, всё выключено.", "No, they're all off."),
+        (DevicesState(on=("Кровать",), off=0), "Да: Кровать.", "Yes: Кровать."),
+        (
+            DevicesState(on=("Кровать", "Стол", "Розетка"), off=4),
+            "Да: Кровать, Стол и Розетка.",
+            "Yes: Кровать, Стол, and Розетка.",
+        ),
+    ],
+)
+def test_a_state_names_those_on(reply: Reply, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
     result = Succeeded(result=reply.model_dump(mode="json"))
     assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
 

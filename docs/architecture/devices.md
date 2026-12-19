@@ -100,7 +100,7 @@ sequenceDiagram
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
 | Light | `work_mode`, then `bright_value`, `temp_value` or `colour_data`, `_v2` or not, scaled to the ranges the cloud lists per device, such as 10–1000. In colour mode, brightness is the colour's value. On the LAN, through tinytuya's `BulbDevice`, which knows Tuya's three bulb layouts and their colour encodings |
-| State | `status()` on the LAN, else the cloud's status; the same fallback as a set |
+| State | `status()` on the LAN, else the status the device last reported to the cloud, in ~0.1 s; the same fallback as a set |
 | Fall back | No answer within 1 s a step, connecting or answering; a device not heard; one without local control, such as one asleep on a battery or behind a gateway: the cloud, if `cloud` is on. A device that failed on the LAN goes straight to the cloud for 10 minutes |
 | Refresh | At each start, if the cloud answers within 30 s: names, rooms and keys changed in the app. Re-pairing a device changes its key |
 
@@ -202,13 +202,13 @@ node → hub  {"type": "hello", "node": "mac", "room": "Гостиная", "capa
 node → hub  {"type": "devices", "devices": [{"id": "tuya:bf3a…", "name": "Люстра", "room": "Гостиная", "kind": "light"}]}
 hub → node  {"type": "set_device", "request": 7, "device": "tuya:bf3a…", "state": {"on": false}}
 node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreachable"
-hub → node  {"type": "get_device", "request": 8, "device": "tuya:bf3a…"}                    # slice 2
-node → hub  {"type": "device_state", "request": 8, "state": {"on": true, "brightness": 0.3}}  # or "error"
+hub → node  {"type": "get_device", "request": 8, "device": "tuya:bf3a…"}
+node → hub  {"type": "device_got", "request": 8, "state": {"on": true}}   # or "error": "unreachable"
 ```
 
 - `devices` follows each `hello` and replaces what the node reported before.
-- The hub waits 5 s for `device_set`, then counts the device unreachable; a later one is dropped.
-- `set_device` to a node without `devices`, or `device_set` for a request never sent, is a protocol error.
+- The hub waits 5 s for `device_set` or `device_got`, then counts the device unreachable; a later one is dropped.
+- `set_device` or `get_device` to a node without `devices`, or an answer to a request never sent or of another type, is a protocol error.
 - The hub keeps the devices in [`devices.json`](node.md#joining). An unreadable one stops the hub, naming the file.
 
 ## Decisions

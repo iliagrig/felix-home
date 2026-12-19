@@ -209,6 +209,9 @@ class Lamps:
     async def set(self, device: str, state: DeviceState) -> None:
         self.sets.append((device, state))
 
+    async def state(self, device: str) -> DeviceState:
+        raise NotImplementedError
+
 
 def test_a_node_switches_the_lights_its_drivers_reach_in_its_room(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]

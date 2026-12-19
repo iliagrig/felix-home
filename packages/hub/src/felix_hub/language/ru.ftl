@@ -114,6 +114,13 @@ devices_switched = { $on ->
            *[many] устройств
         }
     }.
+devices_state = { COUNT($on) ->
+        [0] Нет{ $off ->
+            [1] {""}
+           *[other] , всё выключено
+        }.
+       *[other] Да: { NAMES($on) }.
+    }
 device_unreachable = { $name } не отвечает.
 devices_offline = Устройства дома сейчас недоступны.
 no_devices = Не нашёл таких устройств.

@@ -141,3 +141,11 @@ none = [
 "turn the lights off in the office" = { on = false, target = { kind = "light", room = "Office" } }
 "turn off the bedroom lights" = { on = false, target = { kind = "light", room = "Bedroom" } }
 "please turn off all the plugs" = { on = false, target = { kind = "plug" } }
+
+["devices.state"]  # phrase = its arguments
+"is the light on" = { target = { kind = "light" } }
+"are the lights on?" = { target = { kind = "light" } }
+"is the desk lamp on" = { target = { device = "Desk lamp" } }
+"is the fan off" = { target = { device = "Fan" } }
+"are the lights on in the bedroom" = { target = { kind = "light", room = "Bedroom" } }
+"is the office light still on?" = { target = { kind = "light", room = "Office" } }

@@ -24,6 +24,10 @@ class DeviceDriver(Protocol):
         """Returns once the device reports `state`; raises DeviceUnreachableError."""
         ...
 
+    async def state(self, device: str) -> DeviceState:
+        """As the device reports it now; raises DeviceUnreachableError."""
+        ...
+
 
 class DeviceFailure(StrEnum):
     """Why a device failed."""
@@ -50,4 +54,8 @@ class Home(Protocol):
         self, devices: Sequence[Device], state: DeviceState
     ) -> Mapping[str, DeviceFailure]:
         """Sets them all at once; returns those that failed, by id."""
+        ...
+
+    async def states(self, devices: Sequence[Device]) -> Mapping[str, DeviceState | DeviceFailure]:
+        """Reads them all at once, by id."""
         ...

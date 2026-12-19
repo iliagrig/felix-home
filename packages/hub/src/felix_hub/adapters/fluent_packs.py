@@ -68,7 +68,8 @@ class FluentPacks:
     «3 °C»; `CONDITION`, the weather in the pack's `condition_*` word. A reply starts with
     a capital letter. `DAYS` says weekdays: `once` for none, for a pack to select on, else
     «по будням» or «по понедельникам и средам» from the pack's `days_*` and `day_*` messages.
-    `ALARMS` lists alarms, each in the pack's `alarm_listed`; `COUNT`, how many a list has.
+    `ALARMS` lists alarms, each in the pack's `alarm_listed`; `NAMES`, names as CLDR joins a list:
+    «Кровать и Стол»; `COUNT`, how many a list has.
     See docs/architecture/dialog.md#language-packs.
     """
 
@@ -180,6 +181,9 @@ class FluentPacks:
             ]
             return format_list(items, locale=language)
 
+        def names(listed: _Listed) -> str:
+            return format_list([str(name) for name in listed.values], locale=language)
+
         def count(listed: _Listed) -> FluentType:
             return fluent_number(len(listed.values))
 
@@ -194,6 +198,7 @@ class FluentPacks:
             "CONDITION": condition,
             "DAYS": days,
             "ALARMS": alarms,
+            "NAMES": names,
             "COUNT": count,
         }
         # fluent.runtime's types ask for FluentType, yet it takes strings and numbers as well.
@@ -253,13 +258,13 @@ class _Time(FluentType):
 
 
 class _Listed(FluentType):
-    """Weekdays or alarms: `DAYS`, `ALARMS` and `COUNT` say them."""
+    """Weekdays, alarms or names: `DAYS`, `ALARMS`, `NAMES` and `COUNT` say them."""
 
     def __init__(self, values: Sequence[Any]) -> None:
         self.values = values
 
     def format(self, locale: Locale) -> str:  # noqa: ARG002 - Fluent's signature
-        raise TypeError("say a list with DAYS, ALARMS or COUNT")
+        raise TypeError("say a list with DAYS, ALARMS, NAMES or COUNT")
 
 
 def _fluent(value: Arg, said: _Said) -> object:
@@ -282,7 +287,8 @@ def _fluent(value: Arg, said: _Said) -> object:
 
 
 def _list(values: list[Arg], said: _Said) -> FluentType:
-    """Durations for `DURATION`; anything else, even none, for `DAYS`, `ALARMS` and `COUNT`."""
+    """Durations for `DURATION`; anything else, even none, for `DAYS`, `ALARMS`, `NAMES` and
+    `COUNT`."""
     if values and all(isinstance(value, timedelta) for value in values):
         return _Durations(cast("list[timedelta]", values), said)
     return _Listed(values)

@@ -155,3 +155,12 @@ none = [
 "погаси свет в гостиной" = { on = false, target = { kind = "light", room = "Гостиная" } }
 "включи, пожалуйста, свет в гостиной" = { on = true, target = { kind = "light", room = "Гостиная" } }
 "выключи все розетки" = { on = false, target = { kind = "plug" } }
+
+["devices.state"]  # phrase = its arguments
+"горит ли свет" = { target = { kind = "light" } }
+"свет горит?" = { target = { kind = "light" } }
+"горит ли люстра" = { target = { device = "Люстра" } }
+"включена ли гирлянда" = { target = { device = "Гирлянда" } }
+"горит ли свет на кухне" = { target = { kind = "light", room = "Кухня" } }
+"в гостиной горит свет?" = { target = { kind = "light", room = "Гостиная" } }
+"чайник выключен?" = { target = { device = "Чайник" } }

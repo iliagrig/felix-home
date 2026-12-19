@@ -6,7 +6,7 @@ Binary frames between them carry audio: 16-bit mono PCM.
 from enum import StrEnum
 from typing import Annotated, Final, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from felix_protocol.devices import Device, DeviceState
 
@@ -135,9 +135,34 @@ class DeviceSet(BaseModel, frozen=True):
     error: Literal["unreachable"] | None = None
 
 
+class GetDevice(BaseModel, frozen=True):
+    """Read a device the node reported: `device_got` answers."""
+
+    type: Literal["get_device"] = "get_device"
+    request: int = Field(ge=1)
+    """Counted with `set_device`'s."""
+    device: str
+
+
+class DeviceGot(BaseModel, frozen=True):
+    """The device's state as it reports it now; or why it didn't."""
+
+    type: Literal["device_got"] = "device_got"
+    request: int = Field(ge=1)
+    state: DeviceState | None = None
+    error: Literal["unreachable"] | None = None
+
+    @model_validator(mode="after")
+    def _says_one(self) -> DeviceGot:
+        if (self.state is None) == (self.error is None):
+            raise ValueError("a state or an error, not both")
+        return self
+
+
 type NodeMessage = Annotated[
-    Hello | PhraseStart | PhraseEnd | Devices | DeviceSet, Field(discriminator="type")
+    Hello | PhraseStart | PhraseEnd | Devices | DeviceSet | DeviceGot, Field(discriminator="type")
 ]
 type HubMessage = Annotated[
-    Speak | TurnEnd | Announce | AnnounceEnd | Welcome | SetDevice, Field(discriminator="type")
+    Speak | TurnEnd | Announce | AnnounceEnd | Welcome | SetDevice | GetDevice,
+    Field(discriminator="type"),
 ]

@@ -91,6 +91,9 @@ class Lamps:
     async def set(self, device: str, state: DeviceState) -> None:
         raise NotImplementedError
 
+    async def state(self, device: str) -> DeviceState:
+        raise NotImplementedError
+
 
 def lamps(fails: Exception | None = None) -> Plugin:
     plugin = Plugin("lamps")

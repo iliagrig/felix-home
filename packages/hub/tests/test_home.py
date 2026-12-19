@@ -33,6 +33,13 @@ class FakeLink:
             raise DeviceUnreachableError("no answer")
         self.sets.append((device, state))
 
+    async def state(self, device: str) -> DeviceState:
+        if self.hangs:
+            await asyncio.Event().wait()
+        if device in self.unreachable:
+            raise DeviceUnreachableError("no answer")
+        return DeviceState(on=device == CHANDELIER.id)
+
 
 def registry(link: FakeLink | None = None, *, room: str | None = None) -> Registry:
     home = Registry()
@@ -102,6 +109,23 @@ def test_a_device_that_never_answers_is_unreachable(monkeypatch: pytest.MonkeyPa
     view = registry(FakeLink(hangs=True)).of(Actor(node="kitchen"))
     failed = asyncio.run(view.set([CHANDELIER], DeviceState(on=False)))
     assert failed == {"tuya:1": DeviceFailure.UNREACHABLE}
+
+
+def test_devices_are_read_through_their_owners_link_at_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("felix_hub.application.home.READ_WITHIN", 0.01)
+    home = registry(FakeLink(unreachable={"tuya:2"}))
+    home.report("mac", [GARLAND], FakeLink(hangs=True))
+    home.report("pi", [KITCHEN], pi := FakeLink())
+    home.gone("pi", pi)
+    view = home.of(Actor(node="kitchen"))
+    assert asyncio.run(view.states([CHANDELIER, STRIP, GARLAND, KITCHEN])) == {
+        "tuya:1": DeviceState(on=True),
+        "tuya:2": DeviceFailure.UNREACHABLE,
+        "tuya:5": DeviceFailure.UNREACHABLE,
+        "tuya:3": DeviceFailure.OFFLINE,
+    }
 
 
 def test_a_link_gone_leaves_its_devices_known_but_offline() -> None:

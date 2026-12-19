@@ -6,10 +6,12 @@ from felix_protocol import (
     AnnounceEnd,
     Capability,
     Device,
+    DeviceGot,
     DeviceKind,
     Devices,
     DeviceSet,
     DeviceState,
+    GetDevice,
     Hello,
     HubMessage,
     NodeMessage,
@@ -52,6 +54,14 @@ from_hub = TypeAdapter[HubMessage](HubMessage)
             '{"type": "device_set", "request": 7, "error": "unreachable"}',
             DeviceSet(request=7, error="unreachable"),
         ),
+        (
+            '{"type": "device_got", "request": 8, "state": {"on": true}}',
+            DeviceGot(request=8, state=DeviceState(on=True)),
+        ),
+        (
+            '{"type": "device_got", "request": 8, "error": "unreachable"}',
+            DeviceGot(request=8, error="unreachable"),
+        ),
         ('{"type": "phrase_start", "turn": 1}', PhraseStart(turn=1)),
         (
             '{"type": "phrase_start", "turn": 1,'
@@ -83,6 +93,10 @@ def test_a_node_message_is_picked_by_its_type(json: str, message: BaseModel) -> 
             '{"type": "set_device", "request": 7, "device": "tuya:1", "state": {"on": false}}',
             SetDevice(request=7, device="tuya:1", state=DeviceState(on=False)),
         ),
+        (
+            '{"type": "get_device", "request": 8, "device": "tuya:1"}',
+            GetDevice(request=8, device="tuya:1"),
+        ),
     ],
 )
 def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> None:
@@ -99,6 +113,8 @@ def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> N
         '{"type": "hello", "node": "mac"}',
         '{"type": "hello", "node": "mac", "capabilities": [], "room": ""}',
         '{"type": "device_set", "request": 1, "error": "busy"}',
+        '{"type": "device_got", "request": 1}',
+        '{"type": "device_got", "request": 1, "state": {}, "error": "unreachable"}',
         '{"type": "phrase_start", "turn": 1, "wake": {"score": 1, "sure": true, "spellings": []}}',
         '{"type": "phrase_start", "turn": 1,'
         ' "wake": {"score": 2, "sure": true, "spellings": ["a"]}}',
@@ -111,6 +127,8 @@ def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> N
         "no capabilities",
         "an empty room",
         "an unknown device error",
+        "neither a state nor an error",
+        "a state and an error",
         "a wake without spellings",
         "a score over 1",
         "not an object",
