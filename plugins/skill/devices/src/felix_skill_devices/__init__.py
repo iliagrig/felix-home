@@ -11,6 +11,7 @@ from felix_sdk import (
     DeviceFailure,
     DeviceKind,
     DevicesOffline,
+    DevicesState,
     DevicesSwitched,
     DeviceState,
     DeviceTarget,
@@ -25,6 +26,10 @@ plugin = Plugin("devices")
 
 class Switch(BaseModel):
     on: OnOff
+    target: DeviceTarget
+
+
+class Ask(BaseModel):
     target: DeviceTarget
 
 
@@ -48,6 +53,7 @@ class Home(BaseModel):
         "включи X",
         "выключи X",
         "выключи свет на X",
+        "включи свет в X",
         "включи свет",
         "погаси свет",
         "зажги свет",
@@ -66,6 +72,34 @@ async def switch(
     return _failure(devices, failed) or DevicesSwitched(on=args.on, count=len(devices))
 
 
+@plugin.command(
+    examples=[
+        "is the X on",
+        "is the light on",
+        "are the lights on in the X",
+        "горит ли X",
+        "горит ли свет",
+        "горит ли свет на X",
+        "X включен или выключен?",
+    ]
+)
+async def state(
+    args: Ask, ctx: Context
+) -> DevicesState | DeviceUnreachable | DevicesOffline | NoDevices:
+    """Whether lights, plugs and switches are on: one by its name, or every one of a kind; in
+    a room, else in the room of the speaker's node, else in the whole home."""
+    devices = ctx.home.find(args.target)
+    if not devices:
+        return NoDevices()
+    states = await ctx.home.states(devices)
+    read = {id_: state for id_, state in states.items() if isinstance(state, DeviceState)}
+    failed = {id_: state for id_, state in states.items() if isinstance(state, DeviceFailure)}
+    if failure := _failure(devices, failed):
+        return failure
+    on = [device.name for device in devices if read[device.id].on]
+    return DevicesState(on=tuple(dict.fromkeys(on)), off=len(devices) - len(on))
+
+
 def _failure(
     devices: Sequence[Device], failed: Mapping[str, DeviceFailure]
 ) -> DeviceUnreachable | DevicesOffline | None:
@@ -80,7 +114,8 @@ def _failure(
 
 @plugin.command()
 async def known(ctx: Context) -> Home:
-    """The home's devices: each one's name, room and kind, to name them in `devices-switch`."""
+    """The home's devices: each one's name, room and kind, to name them in the other
+    commands."""
     return Home(
         devices=[
             Known(name=device.name, room=device.room, kind=device.kind)

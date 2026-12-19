@@ -60,6 +60,8 @@ class FakeHome:
     devices: Sequence[Device] = ()
     room: str | None = None
     failures: Mapping[str, DeviceFailure] = field(default_factory=dict)
+    now: dict[str, DeviceState] = field(default_factory=dict)
+    """Each device's state, by id, as `states` reads it: off if not given."""
     sets: list[tuple[str, DeviceState]] = field(default_factory=list)
     """What was set, in order."""
 
@@ -81,6 +83,13 @@ class FakeHome:
         }
         self.sets += [(device.id, state) for device in devices if device.id not in failed]
         return failed
+
+    async def states(self, devices: Sequence[Device]) -> Mapping[str, DeviceState | DeviceFailure]:
+        return {
+            device.id: self.failures.get(device.id)
+            or self.now.get(device.id, DeviceState(on=False))
+            for device in devices
+        }
 
 
 @dataclass(frozen=True)

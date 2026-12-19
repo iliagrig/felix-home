@@ -1,5 +1,5 @@
-"""Tuya devices on the home network: found by their broadcasts, set over a connection per
-command. tinytuya blocks, so a command runs in a thread."""
+"""Tuya devices on the home network: found by their broadcasts, set and read over a connection
+per command. tinytuya blocks, so a command runs in a thread."""
 
 import asyncio
 import json
@@ -82,6 +82,13 @@ class Lan:
     async def set(self, device: LinkedDevice, found: Found, on: bool) -> None:
         """Returns once the device answers; raises LanError."""
         await asyncio.to_thread(_ask, device, found, lambda tuya: tuya.set_value(device.dp, on))
+
+    async def status(self, device: LinkedDevice, found: Found) -> dict[str, object]:
+        """Its data points by id, as it reports them now; raises LanError."""
+        answer = await asyncio.to_thread(_ask, device, found, lambda tuya: tuya.status())
+        if not isinstance(dps := answer.get("dps"), dict):
+            raise LanError(f"{found.ip}: no data points in its status")
+        return {str(dp): value for dp, value in dps.items()}
 
 
 def _ask(

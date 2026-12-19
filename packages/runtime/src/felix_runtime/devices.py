@@ -42,6 +42,17 @@ class Drivers:
             log.exception("%s: setting %s crashed", name, own)
             raise DeviceUnreachableError(f"{name} crashed setting {own}") from error
 
+    async def state(self, device: str) -> DeviceState:
+        """Raises DeviceUnreachableError, also for a device no driver has."""
+        name, own, driver = self._driver(device)
+        try:
+            return await driver.state(own)
+        except DeviceUnreachableError:
+            raise
+        except Exception as error:
+            log.exception("%s: reading %s crashed", name, own)
+            raise DeviceUnreachableError(f"{name} crashed reading {own}") from error
+
     def _driver(self, device: str) -> tuple[str, str, DeviceDriver]:
         name, _, own = device.partition(":")
         if (driver := self._drivers.get(name)) is None or not own:

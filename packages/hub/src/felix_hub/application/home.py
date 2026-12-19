@@ -1,4 +1,5 @@
-"""The home's devices: who reaches each, and setting them. See docs/architecture/devices.md."""
+"""The home's devices: who reaches each, setting and reading them. See
+docs/architecture/devices.md."""
 
 import asyncio
 import logging
@@ -14,12 +15,18 @@ HUB: Final = "(hub)"
 """Who reaches the devices of the hub's own drivers: no node can be called that."""
 SET_WITHIN: Final = 5.0
 """Seconds a device has to report its new state, the way to it included."""
+READ_WITHIN: Final = 5.0
+"""Seconds a device has to report its state, the way to it included."""
 
 
 class DeviceLink(Protocol):
     """The way to an owner's devices: the hub's own drivers, or a node's."""
 
     async def set(self, device: str, state: DeviceState) -> None:
+        """Raises DeviceUnreachableError."""
+        ...
+
+    async def state(self, device: str) -> DeviceState:
         """Raises DeviceUnreachableError."""
         ...
 
@@ -96,6 +103,9 @@ class Registry:
     async def set(self, device: str, state: DeviceState) -> DeviceFailure | None:
         return await self._through(device, lambda link: link.set(device, state), SET_WITHIN)
 
+    async def state(self, device: str) -> DeviceState | DeviceFailure:
+        return await self._through(device, lambda link: link.state(device), READ_WITHIN)
+
     async def _through[T](
         self, device: str, ask: Callable[[DeviceLink], Awaitable[T]], within: float
     ) -> T | DeviceFailure:
@@ -150,6 +160,10 @@ class HomeView:
             for device, failure in zip(devices, failures, strict=True)
             if failure is not None
         }
+
+    async def states(self, devices: Sequence[Device]) -> Mapping[str, DeviceState | DeviceFailure]:
+        states = await asyncio.gather(*(self._registry.state(device.id) for device in devices))
+        return {device.id: state for device, state in zip(devices, states, strict=True)}
 
 
 def _same(name: str | None, other: str | None) -> bool:

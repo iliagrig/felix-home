@@ -11,7 +11,7 @@ import tinytuya
 from tuya_sharing import CustomerDevice
 
 from felix_device_tuya import TuyaConfig, device_driver, link
-from felix_device_tuya.cloud import CloudError, from_cloud
+from felix_device_tuya.cloud import Cloud, CloudError, from_cloud
 from felix_device_tuya.driver import Tuya
 from felix_device_tuya.lan import Found, Lan, LanError
 from felix_device_tuya.linked import LINKED, Linked, LinkedDevice, NotLinkedError, Session, Store
@@ -95,6 +95,15 @@ class FakeCloud:
             raise CloudError("device is offline")
         self.sent.append((device, code, value))
 
+    async def status(self, device: str) -> dict[str, object]:
+        if self.fails:
+            raise CloudError("device is offline")
+        statuses: dict[str, dict[str, object]] = {
+            "bf1": {"switch_led": False},
+            "bf2": {"switch_1": True},
+        }
+        return statuses.get(device, {})
+
 
 @dataclass
 class FakeLan:
@@ -103,6 +112,9 @@ class FakeLan:
     listening: bool = False
     asked: int = 0
     sets: list[tuple[str, Found, bool]] = field(default_factory=list)
+    dps: dict[str, dict[str, object]] = field(
+        default_factory=lambda: {"bf1": {"20": True, "21": "white"}}
+    )
 
     async def listen(self) -> None:
         self.listening = True
@@ -120,6 +132,11 @@ class FakeLan:
         if self.fails:
             raise LanError(f"{found.ip}: Network Error: Device Unreachable")
         self.sets.append((device.id, found, on))
+
+    async def status(self, device: LinkedDevice, found: Found) -> dict[str, object]:
+        if self.fails:
+            raise LanError(f"{found.ip}: Network Error: Device Unreachable")
+        return self.dps.get(device.id, {})
 
 
 @pytest.fixture
@@ -245,6 +262,75 @@ def test_a_state_without_on_sets_nothing(store: Store) -> None:
     assert (lan.sets, cloud.sent) == ([], [])
 
 
+@pytest.mark.parametrize(
+    ("device", "lan", "state"),
+    [
+        ("bf1", FakeLan(), DeviceState(on=True)),
+        ("bf1", FakeLan(fails=True), DeviceState(on=False)),
+        ("bf1", FakeLan(dps={"bf1": {"21": "white"}}), DeviceState(on=False)),
+        ("bf2", FakeLan(), DeviceState(on=True)),
+    ],
+    ids=["on the LAN", "no answer there", "no switch in its answer", "only the cloud has it"],
+)
+def test_a_state_is_read_as_a_set_is_made(
+    store: Store, device: str, lan: FakeLan, state: DeviceState
+) -> None:
+    assert run(lambda: tuya(store, FakeCloud(), lan).state(device)) == state
+
+
+@pytest.mark.parametrize(
+    ("cloud", "use_cloud", "why"),
+    [
+        (FakeCloud(), False, r"^Люстра: 192\.168\.1\.20: Network Error: Device Unreachable$"),
+        (FakeCloud(fails=True), True, r"^Гирлянда: the cloud: device is offline$"),
+    ],
+    ids=["cloud off", "cloud fails"],
+)
+def test_a_state_neither_way_reads_is_unreachable(
+    store: Store, cloud: FakeCloud, use_cloud: bool, why: str
+) -> None:
+    device = "bf1" if not use_cloud else "bf2"
+    driver = tuya(store, cloud, FakeLan(fails=True), use_cloud=use_cloud)
+    with pytest.raises(DeviceUnreachableError, match=why):
+        run(lambda: driver.state(device))
+
+
+@pytest.mark.parametrize(
+    ("response", "read"),
+    [
+        (
+            {"success": True, "result": [{"online": True, "status": [
+                {"code": "switch_led", "value": True}, {"code": "work_mode", "value": "white"}
+            ]}]},
+            {"switch_led": True, "work_mode": "white"},
+        ),
+        ({"success": True, "result": [{"online": False, "status": []}]}, "offline"),
+        ({"success": False, "msg": "permission deny"}, "refused the request"),
+        ({"success": True, "result": []}, "a status not as expected"),
+    ],
+    ids=["online", "offline", "refused", "no such device"],
+)  # fmt: skip
+def test_the_cloud_reads_a_status_as_the_device_last_reported_it(
+    monkeypatch: pytest.MonkeyPatch, response: dict[str, Any], read: dict[str, object] | str
+) -> None:
+    class Api:
+        def get(self, path: str, params: dict[str, str]) -> dict[str, Any]:
+            assert (path, params) == ("/v1.0/m/life/ha/devices/detail", {"devIds": "bf1"})
+            return response
+
+    class Manager:
+        def __init__(self, *_: object) -> None:
+            self.customer_api = Api()
+
+    monkeypatch.setattr("felix_device_tuya.cloud.Manager", Manager)
+    cloud = Cloud(SESSION, on_token=lambda _: None)
+    if isinstance(read, str):
+        with pytest.raises(CloudError, match=read):
+            run(lambda: cloud.status("bf1"))
+    else:
+        assert run(lambda: cloud.status("bf1")) == read
+
+
 def test_linked_keys_are_readable_by_this_user_only(store: Store) -> None:
     store.change(lambda linked: linked.with_token({"t": 2}))
     assert store.read().session.token == {"t": 2}
@@ -311,6 +397,8 @@ def test_devices_are_found_by_their_broadcasts() -> None:
 def test_a_device_that_doesnt_answer_on_the_lan_fails_there() -> None:
     with pytest.raises(LanError, match=r"^127\.0\.0\.1: "):
         run(lambda: Lan().set(CHANDELIER, Found("127.0.0.1", 3.3), True))
+    with pytest.raises(LanError, match=r"^127\.0\.0\.1: "):
+        run(lambda: Lan().status(CHANDELIER, Found("127.0.0.1", 3.3)))
 
 
 class Login:

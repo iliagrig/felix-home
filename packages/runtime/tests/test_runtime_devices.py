@@ -36,6 +36,11 @@ class FakeDriver:
             raise self.fails
         self.states.append((device, state))
 
+    async def state(self, device: str) -> DeviceState:
+        if self.fails:
+            raise self.fails
+        return DeviceState(on=device == LAMP.id)
+
 
 class Linked(BaseModel):
     linked: bool = True
@@ -82,12 +87,20 @@ def test_a_set_goes_to_the_devices_driver() -> None:
     assert driver.states == [("bf3a", DeviceState(on=False))]
 
 
+def test_a_read_goes_to_the_devices_driver() -> None:
+    plugins = [driver_plugin("tuya", FakeDriver())]
+    drivers, _ = start_drivers(plugins, config(plugins, {"plugins": {"tuya": {}}}))
+    assert asyncio.run(drivers.state("tuya:bf3a")) == DeviceState(on=True)
+
+
 @pytest.mark.parametrize("device", ["hue:1", "tuya", "tuya:"])
 def test_a_device_no_driver_has_is_unreachable(device: str) -> None:
     plugins = [driver_plugin("tuya", FakeDriver())]
     drivers, _ = start_drivers(plugins, config(plugins, {"plugins": {"tuya": {}}}))
     with pytest.raises(DeviceUnreachableError):
         asyncio.run(drivers.set(device, DeviceState(on=True)))
+    with pytest.raises(DeviceUnreachableError):
+        asyncio.run(drivers.state(device))
 
 
 def test_a_crash_in_a_driver_is_unreachable_to_the_caller() -> None:
@@ -95,6 +108,8 @@ def test_a_crash_in_a_driver_is_unreachable_to_the_caller() -> None:
     drivers, _ = start_drivers(plugins, config(plugins, {"plugins": {"tuya": {}}}))
     with pytest.raises(DeviceUnreachableError, match="crashed"):
         asyncio.run(drivers.set("tuya:bf3a", DeviceState(on=True)))
+    with pytest.raises(DeviceUnreachableError, match="crashed"):
+        asyncio.run(drivers.state("tuya:bf3a"))
 
 
 def test_a_driver_that_cant_list_leaves_the_others_working() -> None:

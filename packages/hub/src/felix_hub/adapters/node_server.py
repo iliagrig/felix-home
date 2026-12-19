@@ -7,10 +7,10 @@ import asyncio
 import logging
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from http import HTTPStatus
-from typing import Final
+from typing import Final, NamedTuple
 from weakref import WeakKeyDictionary
 
 from pydantic import TypeAdapter, ValidationError
@@ -34,9 +34,11 @@ from felix_protocol import (
     Announce,
     AnnounceEnd,
     Capability,
+    DeviceGot,
     Devices,
     DeviceSet,
     DeviceState,
+    GetDevice,
     Hello,
     NodeMessage,
     PhraseEnd,
@@ -65,6 +67,8 @@ LISTEN: Final = 8.0
 """Seconds a node hears the room once an answer has played: speech within them is a follow-up."""
 
 _messages: Final = TypeAdapter[NodeMessage](NodeMessage)
+_ANSWERS: Final = {"device_set": "set_device", "device_got": "get_device"}
+"""What each answer answers."""
 
 
 class ProtocolError(Exception):
@@ -304,9 +308,15 @@ class _Phrase:
             yield chunk
 
 
+class _Pending(NamedTuple):
+    asked: str
+    """`set_device` or `get_device`."""
+    answer: asyncio.Future[DeviceSet | DeviceGot]
+
+
 class _Session:
     """One node's connection, from its hello on: one turn at a time; and its devices, which it
-    sets for the home, as a `DeviceLink`."""
+    sets and reads for the home, as a `DeviceLink`."""
 
     def __init__(
         self, voice: Voice, hello: Hello, connection: ServerConnection, home: Registry
@@ -317,8 +327,8 @@ class _Session:
         self._connection = connection
         self._home = home
         self._requests = 0
-        self._pending: dict[int, asyncio.Future[str | None]] = {}
-        """`set_device` requests by number, until their `device_set`."""
+        self._pending: dict[int, _Pending] = {}
+        """`set_device` and `get_device` requests by number, until their answer."""
         home.place(hello.node, hello.room)
         self._phrase: _Phrase | None = None
         self._turn: asyncio.Task[None] | None = None
@@ -343,8 +353,9 @@ class _Session:
                 self._turn.cancel()  # stops speech to text and text to speech
             self._home.gone(self._name, self)
             for pending in self._pending.values():
-                if not pending.done():
-                    pending.set_exception(DeviceUnreachableError(f"{self._name} disconnected"))
+                if not pending.answer.done():
+                    gone = DeviceUnreachableError(f"{self._name} disconnected")
+                    pending.answer.set_exception(gone)
 
     def _received(self, frame: str | bytes) -> None:
         if isinstance(frame, bytes) and self._phrase:
@@ -365,30 +376,48 @@ class _Session:
             case Devices(devices=devices):
                 self._home.report(self._name, devices, self)
                 log.info("%s: reaches %d devices", self._name, len(devices))
-            case DeviceSet(request=request) if request > self._requests:
-                raise ProtocolError(f"device_set {request} answers no set_device")
-            case DeviceSet(request=request, error=error):
-                pending = self._pending.get(request)
-                if pending is None:  # too late: the home gave up on it
-                    log.info("%s: set_device %d answered late", self._name, request)
-                elif not pending.done():
-                    pending.set_result(error)
+            case DeviceSet() | DeviceGot() as answer:
+                self._answered(answer)
+
+    def _answered(self, answer: DeviceSet | DeviceGot) -> None:
+        asked = _ANSWERS[answer.type]
+        pending = self._pending.get(answer.request)
+        if answer.request > self._requests or (pending and pending.asked != asked):
+            raise ProtocolError(f"{answer.type} {answer.request} answers no {asked}")
+        if pending is None:  # too late: the home gave up on it
+            log.info("%s: %s %d answered late", self._name, asked, answer.request)
+        elif not pending.answer.done():
+            pending.answer.set_result(answer)
 
     async def set(self, device: str, state: DeviceState) -> None:
         """Through the node; raises DeviceUnreachableError."""
+        answer = await self._ask(
+            lambda request: SetDevice(request=request, device=device, state=state)
+        )
+        if answer.error is not None:
+            raise DeviceUnreachableError(f"{self._name} says {answer.error}")
+
+    async def state(self, device: str) -> DeviceState:
+        """Through the node; raises DeviceUnreachableError."""
+        match await self._ask(lambda request: GetDevice(request=request, device=device)):
+            case DeviceGot(state=DeviceState() as state):
+                return state
+            case answer:
+                raise DeviceUnreachableError(f"{self._name} says {answer.error}")
+
+    async def _ask(self, message: Callable[[int], SetDevice | GetDevice]) -> DeviceSet | DeviceGot:
         self._requests += 1
         request = self._requests
-        answered = self._pending[request] = asyncio.get_running_loop().create_future()
+        asked = message(request)
+        loop = asyncio.get_running_loop()
+        pending = self._pending[request] = _Pending(asked.type, loop.create_future())
         try:
-            message = SetDevice(request=request, device=device, state=state)
-            await self._connection.send(message.model_dump_json())
-            error = await answered
+            await self._connection.send(asked.model_dump_json())
+            return await pending.answer
         except ConnectionClosed as closed:
             raise DeviceUnreachableError(f"{self._name} disconnected") from closed
         finally:
             del self._pending[request]
-        if error is not None:
-            raise DeviceUnreachableError(f"{self._name} says {error}")
 
     def _start(self, start: PhraseStart) -> None:
         if Capability.AUDIO_IN not in self._capabilities:

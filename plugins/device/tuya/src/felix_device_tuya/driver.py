@@ -1,4 +1,4 @@
-"""Each command on the home network first, then through the cloud if allowed."""
+"""Each command and read on the home network first, then through the cloud if allowed."""
 
 import asyncio
 import logging
@@ -14,7 +14,7 @@ from felix_sdk import Device, DeviceState, DeviceUnreachableError
 log = logging.getLogger(__name__)
 
 CLOUD_WITHIN: Final = 2.5
-"""Seconds for a command through the cloud: the LAN took up to 2 of the hub's 5."""
+"""Seconds for a command or read through the cloud: the LAN took up to 2 of the hub's 5."""
 LAN_AGAIN_AFTER: Final = 600.0
 """Seconds a device that failed on the LAN goes straight to the cloud: each try there costs up
 to 2 s, and some devices refuse local connections for good."""
@@ -27,6 +27,8 @@ class CloudPort(Protocol):
 
     async def send(self, device: str, code: str, value: object) -> None: ...
 
+    async def status(self, device: str) -> dict[str, object]: ...
+
 
 class LanPort(Protocol):
     async def listen(self) -> None: ...
@@ -36,6 +38,8 @@ class LanPort(Protocol):
     def where(self, device: str) -> Found | None: ...
 
     async def set(self, device: LinkedDevice, found: Found, on: bool) -> None: ...
+
+    async def status(self, device: LinkedDevice, found: Found) -> dict[str, object]: ...
 
 
 class Tuya:
@@ -71,10 +75,28 @@ class Tuya:
             lambda: self._cloud.send(linked.id, linked.switch, on),
         )
 
+    async def state(self, device: str) -> DeviceState:
+        linked = self._linked(device)
+        return await self._either(
+            linked, lambda found: self._read_lan(linked, found), lambda: self._read_cloud(linked)
+        )
+
     def _linked(self, device: str) -> LinkedDevice:
         if (linked := self._devices.get(device)) is None:
             raise DeviceUnreachableError(f"no Tuya device {device}: run felix-tuya link again")
         return linked
+
+    async def _read_lan(self, linked: LinkedDevice, found: Found) -> DeviceState:
+        dps = await self._lan.status(linked, found)
+        if (on := dps.get(str(linked.dp))) is None:
+            raise LanError(f"{found.ip}: no data point {linked.dp} in its status")
+        return DeviceState(on=bool(on))
+
+    async def _read_cloud(self, linked: LinkedDevice) -> DeviceState:
+        status = await self._cloud.status(linked.id)
+        if (on := status.get(linked.switch)) is None:
+            raise CloudError(f"no {linked.switch} in its status")
+        return DeviceState(on=bool(on))
 
     async def _either[T](
         self,

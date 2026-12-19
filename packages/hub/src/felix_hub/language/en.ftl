@@ -102,6 +102,13 @@ devices_switched = { $on ->
         [1] {""}
        *[other] {" "}{ $count } devices
     }.
+devices_state = { COUNT($on) ->
+        [0] No{ $off ->
+            [1] {""}
+           *[other] , they're all off
+        }.
+       *[other] Yes: { NAMES($on) }.
+    }
 device_unreachable = { $name } isn't answering.
 devices_offline = I can't reach the devices at home right now.
 no_devices = I found no such devices.

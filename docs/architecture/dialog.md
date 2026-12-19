@@ -138,7 +138,7 @@ time_in = { PLACE($zone) }: { DATETIME($time, timeStyle: "short") }.
 ```
 
 - Instants are said in the home time zone, or in the kind's `zone`. `PLACE` names a zone by its city, from CLDR: «Токио». A time of day is said as CLDR writes it short: «07:00», "7:00 AM".
-- `DAYS` says weekdays through the pack's `days_*` and `day_*` messages: «каждый день», «по будням», «по понедельникам и средам». None selects as `once`. `ALARMS` lists alarms, each through the pack's `alarm_listed`; `COUNT` selects on how many a list has:
+- `DAYS` says weekdays through the pack's `days_*` and `day_*` messages: «каждый день», «по будням», «по понедельникам и средам». None selects as `once`. `ALARMS` lists alarms, each through the pack's `alarm_listed`; `NAMES` joins names as CLDR joins a list: «Кровать и Стол»; `COUNT` selects on how many a list has:
 
 ```ftl
 alarms = { COUNT($alarms) -> [one] Будильник *[other] Будильники }: { ALARMS($alarms) }.

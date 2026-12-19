@@ -23,10 +23,12 @@ from felix_protocol import (
     AnnounceEnd,
     Capability,
     Device,
+    DeviceGot,
     DeviceKind,
     Devices,
     DeviceSet,
     DeviceState,
+    GetDevice,
     Hello,
     NodeMessage,
     PhraseEnd,
@@ -190,6 +192,11 @@ class Driver:
         if self.unreachable:
             raise DeviceUnreachableError("no answer on the LAN")
         self.sets.append((device, state))
+
+    async def state(self, device: str) -> DeviceState:  # noqa: ARG002 - it reaches one
+        if self.unreachable:
+            raise DeviceUnreachableError("no answer on the LAN")
+        return DeviceState(on=True)
 
 
 LAMP = Device(id="fake:lamp", name="Lamp", kind=DeviceKind.LIGHT)
@@ -399,6 +406,26 @@ def test_a_node_sets_a_device_and_says_how_it_went(
     run(set_lamp)
     assert hub.got[1] == DeviceSet(request=1, error=error)
     assert driver.sets == ([] if error else [(LAMP.id, on)])
+
+
+@pytest.mark.parametrize(
+    ("driver", "answer"),
+    [
+        (Driver(), DeviceGot(request=1, state=DeviceState(on=True))),
+        (Driver(unreachable=True), DeviceGot(request=1, error="unreachable")),
+    ],
+)
+def test_a_node_reads_a_device_or_says_why_not(driver: Driver, answer: DeviceGot) -> None:
+    hub = Hub()
+
+    async def read_lamp() -> None:
+        async with hub.serving() as port, linked(port, devices=driver):
+            await until(lambda: bool(hub.got))
+            await hub.connections[0].send(GetDevice(request=1, device=LAMP.id).model_dump_json())
+            await until(lambda: len(hub.got) == 2)
+
+    run(read_lamp)
+    assert hub.got[1] == answer
 
 
 def test_set_device_to_a_node_without_devices_breaks_the_protocol(

@@ -1,4 +1,4 @@
-"""Devices through the hub's own driver: a phrase in, a device set, the reply out."""
+"""Devices through the hub's own driver: a phrase in, a device set or read, the reply out."""
 
 import asyncio
 from collections.abc import Sequence
@@ -19,6 +19,7 @@ HOME = (
     Device(id="2", name="Свет", room="Кухня", kind=DeviceKind.LIGHT),
     Device(id="3", name="Гирлянда", room="Гостиная", kind=DeviceKind.PLUG),
 )
+OFF = DeviceState(on=False)
 
 
 @dataclass
@@ -34,8 +35,13 @@ class Driver:
             raise DeviceUnreachableError("no answer")
         self.sets.append((device, state))
 
+    async def state(self, device: str) -> DeviceState:
+        if device in self.asleep:
+            raise DeviceUnreachableError("no answer")
+        return next((state for set_, state in reversed(self.sets) if set_ == device), OFF)
 
-def test_a_phrase_switches_a_device_through_the_hubs_driver(
+
+def test_a_phrase_switches_and_reads_a_device_through_the_hubs_driver(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -59,6 +65,8 @@ def test_a_phrase_switches_a_device_through_the_hubs_driver(
         actor = Actor(node="cli")
         return [await (await assistant.answer(phrase, actor=actor)).text() for phrase in phrases]
 
-    said = asyncio.run(say("выключи свет на кухне", "включи люстру", "включи гирлянду"))
-    assert said == ["Выключил.", "Включил.", "Гирлянда не отвечает."]
+    said = asyncio.run(
+        say("выключи свет на кухне", "включи люстру", "включи гирлянду", "горит ли свет в гостиной")
+    )
+    assert said == ["Выключил.", "Включил.", "Гирлянда не отвечает.", "Да: Люстра."]
     assert driver.sets == [("2", DeviceState(on=False)), ("1", DeviceState(on=True))]

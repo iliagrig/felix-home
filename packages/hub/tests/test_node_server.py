@@ -34,10 +34,12 @@ from felix_protocol import (
     AnnounceEnd,
     Capability,
     Device,
+    DeviceGot,
     DeviceKind,
     Devices,
     DeviceSet,
     DeviceState,
+    GetDevice,
     Hello,
     HubMessage,
     PhraseEnd,
@@ -845,6 +847,46 @@ def test_a_late_answer_is_let_go_and_a_made_up_one_breaks_the_protocol() -> None
         return await closed(connection)
 
     assert run(lamp) == (CloseCode.PROTOCOL_ERROR, "device_set 7 answers no set_device")
+
+
+async def read_lamp(hub: Hub) -> DeviceState | DeviceFailure:
+    view = hub.home.of(Actor(node="mac"))
+    return (await view.states([LAMP]))[LAMP.id]
+
+
+@pytest.mark.parametrize(
+    ("answer", "read"),
+    [
+        (DeviceGot(request=1, state=DeviceState(on=True)), DeviceState(on=True)),
+        (DeviceGot(request=1, error="unreachable"), DeviceFailure.UNREACHABLE),
+    ],
+)
+def test_a_node_reads_the_devices_it_reported(
+    answer: DeviceGot, read: DeviceState | DeviceFailure
+) -> None:
+    async def lamp(hub: Hub) -> tuple[DeviceState | DeviceFailure, HubMessage]:
+        async with await reaching(hub, LAMP) as connection:
+            reading = asyncio.create_task(read_lamp(hub))
+            asked = from_hub.validate_json(await connection.recv())
+            await connection.send(answer.model_dump_json())
+            return await reading, asked
+
+    assert run(lamp) == (read, GetDevice(request=1, device="tuya:1"))
+
+
+def test_an_answer_to_another_request_breaks_the_protocol() -> None:
+    async def lamp(hub: Hub) -> tuple[DeviceState | DeviceFailure, int | None, str | None]:
+        connection = await reaching(hub, LAMP)
+        reading = asyncio.create_task(read_lamp(hub))
+        await connection.recv()
+        await connection.send(DeviceSet(request=1).model_dump_json())
+        return await reading, *await closed(connection)
+
+    assert run(lamp) == (
+        DeviceFailure.UNREACHABLE,
+        CloseCode.PROTOCOL_ERROR,
+        "device_set 1 answers no set_device",
+    )
 
 
 def test_devices_need_the_capability() -> None:
