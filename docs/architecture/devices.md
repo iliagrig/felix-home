@@ -28,6 +28,7 @@ Linked 5 devices, 5 found on this network:
   Свет        Кухня      light
   Гирлянда    Гостиная   plug
   Чайник      Кухня      plug
+To switch them by voice, add [plugins.tuya] to node.toml and restart felix-node.
 ```
 
 ## Flow
@@ -81,11 +82,11 @@ sequenceDiagram
 | Step | How |
 |---|---|
 | Link | `felix-tuya link`: the user code from Smart Life, a QR scanned in the app. The cloud returns each device's name, room, category, local key and data points |
-| Find | UDP broadcasts on 6666 and 6667 give each device's IP and protocol version, 3.1 to 3.5. Again at each start, as IPs change |
+| Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard |
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
-| Fall back | No answer in 1 s, or a device without local control, such as one asleep on a battery: the cloud, if `cloud` is on |
-| Refresh | At each start, if the cloud answers: names, rooms and keys changed in the app. Re-pairing a device changes its key |
+| Fall back | No answer within 1 s a step, connecting or answering; a device not heard; one without local control, such as one asleep on a battery or behind a gateway: the cloud, if `cloud` is on |
+| Refresh | At each start, if the cloud answers within 30 s: names, rooms and keys changed in the app. Re-pairing a device changes its key |
 
 ## API
 
@@ -156,7 +157,7 @@ node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreac
 | Tuya library | tinytuya · own asyncio protocol · localtuya's | tinytuya (MIT): protocols 3.1–3.5, maintained. It blocks, so calls run in threads |
 | Connection | Held open · per command | Per command in slice 1: some devices take one local connection at a time, and a held one locks out the app's. Held, for reports, in slice 2 |
 | Cloud | Never · fallback · only | Fallback, `cloud = true` by default: a battery device answers only through the cloud. `false` keeps every command on the LAN |
-| Keys at rest | Environment · the plugin's state file | A file in the node's state, `$XDG_STATE_HOME/felix/tuya/`, only its user may read it: keys come from linking, not from a person, and a home has dozens |
+| Keys at rest | Environment · the plugin's state file | A file in the node's state, `$XDG_STATE_HOME/felix/tuya/linked.json`, only its user may read it: keys come from linking, not from a person, and a home has dozens |
 | How a plugin finds its state | Its own path · the sdk names it | The sdk: `state_dir("tuya")`, the same for the driver and `felix-tuya link` |
 | Linking | A command of the node · the plugin's own CLI · the dashboard | `felix-tuya link` from the plugin's package: the node needs no plugin commands. The dashboard replaces it |
 | Whose app registration links | Home Assistant's · a Tuya developer account per user · Felix's own | Home Assistant's for now, Felix's own before a public release: [below](#whose-registration-links) |
@@ -184,7 +185,7 @@ The client id is a constant in the plugin. Switching it touches only linking: ho
 | Offline: what works without internet | Everything, with a hub at home and `cloud = false`, once linked. A hub on a VPS needs the internet anyway |
 | Users: who asked, what they may do | Whoever a node hears may switch any device. Permissions come with users; locks and cameras wait for them |
 | Security: untrusted input, secrets | Local keys and the Tuya session stay on the node, readable by its user only. The hub sees names, rooms and kinds. Names from the app reach the agent as data |
-| Latency: how long, against which budget | Measured in slice 1: the LAN set, plus a hub–node round trip, within the 1 s budget. A fallback adds up to 1 s of waiting plus the cloud call |
+| Latency: how long, against which budget | Measured in slice 1: the LAN set, plus a hub–node round trip, within the 1 s budget. A fallback waits up to 2 s on the LAN, then 2.5 s for the cloud: within the hub's 5 |
 | Config: what is configurable | `[node] room`; `[plugins.tuya] cloud` |
 | Tests: how we check it, evals included | The driver against a fake LAN and a fake cloud: set, timeout, fallback, `cloud = false`, unknown category. The parser on tables in `en` and `ru`. Intent evals with device names. End to end: a hub and a node with a fake driver; the node dropping mid-command. Live: the user's bulbs, strips and plugs, through the Mac |
 | Plugin authors: what they have to write | A driver: a `DeviceDriver` provider that lists devices and sets a state. No phrases, no words |

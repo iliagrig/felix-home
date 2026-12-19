@@ -55,6 +55,8 @@ uv run felix-node    # …a node: say "Felix" or press Enter, then speak
 
 On a server: [run the hub in Docker](docs/guides/cloud-hub.md).
 
+Lights and plugs on Tuya or Smart Life: `uv run felix-tuya link` on the node at home, then `[plugins.tuya]` in its `node.toml` ([devices](docs/architecture/devices.md)).
+
 ## Under the hood
 
 Nodes in rooms hear and speak, one hub understands and acts:
@@ -110,7 +112,8 @@ Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.
 | Intents | Multilingual embeddings on [fastembed](plugins/embedding/fastembed) | Hub |
 | Agent | [Claude](plugins/llm/anthropic) Haiku 5.5 | Cloud |
 | Text to speech | [ElevenLabs](plugins/tts/elevenlabs) | Cloud |
-| Skills | [Clock](plugins/skill/clock), [timers](plugins/skill/timers), [alarms](plugins/skill/alarms), [weather](plugins/skill/weather), [calculator](plugins/skill/calculator) | Hub |
+| Skills | [Clock](plugins/skill/clock), [timers](plugins/skill/timers), [alarms](plugins/skill/alarms), [weather](plugins/skill/weather), [calculator](plugins/skill/calculator), [devices](plugins/skill/devices) | Hub |
+| Devices | [Tuya and Smart Life](plugins/device/tuya): the home network, the cloud as fallback | Node at home |
 
 ## Roadmap
 
