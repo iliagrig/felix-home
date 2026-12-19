@@ -71,6 +71,7 @@ and = ["and"]  # "every Monday and Wednesday": a weekday's name after one
 [devices]
 on = ["turn on", "switch on", "power on"]
 off = ["turn off", "switch off", "shut off", "power off"]
+places = ["in the", "in"]  # before a room: "in the kitchen"
 
 [devices.kinds]
 light = ["light", "lamp", "lighting"]

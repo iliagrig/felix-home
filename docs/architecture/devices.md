@@ -153,6 +153,7 @@ node → hub  {"type": "device_set", "request": 7, "error": null}   # or "unreac
 | On and off | Two commands · one, `on` read from the verb | One, `devices.switch`: «включи X» and «выключи X» embed too close for the matcher's margin, as timers' start and cancel did |
 | A lamp called «Свет» | A name · the kind | The kind: «погаси свет в гостиной» means the lights there, not the lamp «Свет» in the kitchen |
 | «выключи свет» without a room | The whole home · the node's room · ask | The node's room; a node without one means the whole home |
+| A room the home hasn't, «на кухне» | The node's room · the agent | The agent: it knows the rooms as named, «Hauptschlafzimmer» for «спальня», and asks otherwise. The node's room would switch off the wrong lights |
 | Names in replies | Inflected · nominative only · none | A success names nothing: the user just said it. A failure starts with the name as the app has it: «Гирлянда не отвечает». The agent words its own |
 | Tuya library | tinytuya · own asyncio protocol · localtuya's | tinytuya (MIT): protocols 3.1–3.5, maintained. It blocks, so calls run in threads |
 | Connection | Held open · per command | Per command in slice 1: some devices take one local connection at a time, and a held one locks out the app's. Held, for reports, in slice 2 |
@@ -181,7 +182,7 @@ The client id is a constant in the plugin. Switching it touches only linking: ho
 |---|---|
 | Languages: what the user says and hears | Names and rooms as the app has them, in any language; stems in `en` and `ru`. Kind words, «свет», «розетка», "light", "plug", from each language's word list. Replies in each pack |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A name Felix doesn't know: the parser finds nothing, so the agent answers. No answer on the LAN or the cloud: `unreachable`, «Гирлянда не отвечает». Some of several fail: the first failure is said. The node off: `devices_offline`. Each failure is logged with the device's id and IP |
+| Errors: what the user hears, what the logs get | A name or room Felix doesn't know: the parser finds nothing, so the agent answers. No answer on the LAN or the cloud: `unreachable`, «Гирлянда не отвечает». Some of several fail: the first failure is said. The node off: `devices_offline`. Each failure is logged with the device's id and IP |
 | Offline: what works without internet | Everything, with a hub at home and `cloud = false`, once linked. A hub on a VPS needs the internet anyway |
 | Users: who asked, what they may do | Whoever a node hears may switch any device. Permissions come with users; locks and cameras wait for them |
 | Security: untrusted input, secrets | Local keys and the Tuya session stay on the node, readable by its user only. The hub sees names, rooms and kinds. Names from the app reach the agent as data |
