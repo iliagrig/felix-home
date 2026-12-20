@@ -93,6 +93,8 @@ The hub calls the factory only if it picks this plugin, so load models there, no
 
 A `DeviceDriver` reaches devices of one vendor: it lists them with their `features`, sets a `DeviceState` and reads it. It runs on the role whose config file has its table, `[plugins.<name>]`, beside every other driver ([devices](../architecture/devices.md#api)). Keys from linking an account go in `state_dir("<name>")`, readable by its user only.
 
+A `MusicService` plays music on the speaker it keeps for each node, on the hub: one runs, as `[providers] music_service` picks. Commands reach it through `ctx.music`, bound to the caller's node; it raises `MusicError` with why, and lowers a node's speaker while Felix talks there ([music](../architecture/music.md#api)).
+
 ## Setup
 
 A plugin that needs a person once, to link an account or pick a speaker, declares a flow. `felix setup <plugin>` walks them through it on the role that runs the plugin, and so will the dashboard:
@@ -116,7 +118,7 @@ Raise `SetupError("…")` with a sentence for the person when it fails. Keep wha
 
 ## Test
 
-Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules. `FakeSetup` answers a setup flow's forms and keeps its steps.
+Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules, and its `music` plays one speaker. `FakeSetup` answers a setup flow's forms and keeps its steps.
 
 ```python
 def test_now_is_aware() -> None:

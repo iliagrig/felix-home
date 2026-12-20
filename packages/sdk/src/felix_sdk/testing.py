@@ -11,15 +11,20 @@ from felix_protocol import (
     Actor,
     Device,
     DeviceState,
+    MusicFailure,
+    MusicRequest,
+    Playing,
     Reply,
     SetupField,
     SetupForm,
     SetupValue,
     SetupWait,
     Target,
+    VolumeChange,
 )
 from felix_sdk.devices import DeviceFailure
 from felix_sdk.jobs import Job, JobHandler
+from felix_sdk.music import MusicError
 from felix_sdk.providers import Message, Replay, Tool, ToolCall
 
 
@@ -103,12 +108,65 @@ class FakeHome:
         }
 
 
+@dataclass
+class FakeMusic:
+    """One speaker: any name plays `found`; with `failure`, every call fails so."""
+
+    now: Playing | None = None
+    """What plays, or is paused; None: nothing to resume, so `found` plays."""
+    found: Playing = field(
+        default_factory=lambda: Playing(
+            title="Enter Sandman", artists=("Metallica",), speaker="Speaker"
+        )
+    )
+    level: int = 50
+    failure: MusicFailure | None = None
+    asked: list[MusicRequest | None] = field(default_factory=list)
+    """What `play` was asked for, in order; None: resume."""
+
+    async def play(self, what: MusicRequest | None = None) -> Playing:
+        self._check()
+        self.asked.append(what)
+        playing = self.found if what is not None or self.now is None else self.now
+        self.now = playing.model_copy(update={"paused": False})
+        return self.now
+
+    async def pause(self) -> None:
+        self._check()
+        if self.now is not None:
+            self.now = self.now.model_copy(update={"paused": True})
+
+    async def skip(self, by: int = 1) -> Playing:
+        self._check()
+        if self.now is None:
+            raise MusicError(MusicFailure.NO_SPEAKER, "nothing plays")
+        self.now = self.now.model_copy(
+            update={"title": f"{self.now.title} {by:+d}", "paused": False}
+        )
+        return self.now
+
+    async def volume(self, change: VolumeChange) -> int:
+        self._check()
+        level = change.level if change.level is not None else self.level + (change.step or 0)
+        self.level = max(0, min(100, level))
+        return self.level
+
+    async def playing(self) -> Playing | None:
+        self._check()
+        return self.now
+
+    def _check(self) -> None:
+        if self.failure is not None:
+            raise MusicError(self.failure)
+
+
 @dataclass(frozen=True)
 class FakeContext:
     actor: Actor = field(default_factory=lambda: Actor(node="test"))
     jobs: FakeJobs = field(default_factory=FakeJobs)
     zone: tzinfo = UTC
     home: FakeHome = field(default_factory=FakeHome)
+    music: FakeMusic = field(default_factory=FakeMusic)
 
 
 type Step = Sequence[str | ToolCall | Replay | Exception]

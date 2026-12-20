@@ -15,6 +15,7 @@ from pydantic import BaseModel, JsonValue, ValidationError
 from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
 from felix_hub.application.conversation import Exchange
 from felix_hub.application.home import Registry
+from felix_hub.application.music import HubMusic
 from felix_hub.application.replies import reply_kind
 from felix_protocol import Actor, CommandSpec, Failed, JsonSchema, Outcome, Succeeded
 from felix_sdk import LanguageModel, Message, Replay, Tool, ToolCall, ToolResult
@@ -224,6 +225,7 @@ class Agent:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         *,
         home: Registry | None = None,
+        music: HubMusic | None = None,
     ) -> None:
         self._model = model
         self._commands = commands
@@ -231,6 +233,7 @@ class Agent:
         self._zone = zone
         self._now = now
         self._home = home or Registry()
+        self._music = music or HubMusic()
         self._tools = [*tools_of(commands.specs), IGNORE]
 
     async def run(
@@ -334,7 +337,9 @@ class Agent:
         name = command_name(call.name)
         plugin, _, _ = name.partition(".")
         jobs = self._jobs.of(plugin, actor, language)
-        context = TurnContext(actor, jobs, self._zone(), self._home.of(actor))
+        context = TurnContext(
+            actor, jobs, self._zone(), self._home.of(actor), self._music.of(actor)
+        )
         return await self._commands.invoke(name, call.args, context)
 
     def _result(self, call: ToolCall, outcome: Outcome) -> ToolResult:

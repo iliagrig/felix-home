@@ -4,6 +4,7 @@ from typing import Protocol
 from felix_protocol import Actor
 from felix_sdk.devices import Home
 from felix_sdk.jobs import Jobs
+from felix_sdk.music import Music
 
 
 class Context(Protocol):
@@ -26,4 +27,9 @@ class Context(Protocol):
     @property
     def home(self) -> Home:
         """The home's devices: docs/architecture/devices.md."""
+        ...
+
+    @property
+    def music(self) -> Music:
+        """The home's music, on the caller's node's speaker: docs/architecture/music.md."""
         ...

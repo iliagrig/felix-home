@@ -50,6 +50,7 @@ from felix_hub.application.config import Config, address, json_schema, load
 from felix_hub.application.home import HUB, Registry
 from felix_hub.application.intents import SemanticMatcher
 from felix_hub.application.jobs import InMemory, Jobs, JobStore
+from felix_hub.application.music import HubMusic
 from felix_hub.application.replies import Replies
 from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice
@@ -58,6 +59,7 @@ from felix_runtime.config import ConfigError
 from felix_runtime.devices import Drivers, start_drivers
 from felix_runtime.files import default_path, read_env, read_file, shown
 from felix_runtime.logs import to_stderr
+from felix_runtime.music import MusicSource, start_music
 from felix_runtime.plugins import (
     ENTRY_POINT_GROUP,
     StartupError,
@@ -78,8 +80,9 @@ async def build_assistant(
     config: Config,
     store: JobStore | None = None,
     home: Registry | None = None,
+    music: HubMusic | None = None,
 ) -> tuple[Assistant, Jobs]:
-    """With its jobs, kept in `store`, else in memory; and the devices `home` knows."""
+    """With its jobs, kept in `store`, else in memory; the devices `home` knows; and `music`."""
     home = home or Registry()
     active = [plugin for plugin in plugins if plugin.name in config.plugins]
     commands = CommandRegistry(
@@ -117,16 +120,16 @@ async def build_assistant(
         for plugin in active
         for handler in plugin.job_handlers.values()
     )
-    jobs = Jobs(store or InMemory(), replies, handlers, home=home)
+    jobs = Jobs(store or InMemory(), replies, handlers, home=home, music=music)
     detector = start_language_detector(plugins, config)
     model = start_language_model(plugins, config)
     agent = (
         None
         if model is None
-        else Agent(model, commands, jobs, zone=lambda: replies.zone, home=home)
+        else Agent(model, commands, jobs, zone=lambda: replies.zone, home=home, music=music)
     )
     assistant = Assistant(
-        matcher, commands, replies, jobs, detector=detector, agent=agent, home=home
+        matcher, commands, replies, jobs, detector=detector, agent=agent, home=home, music=music
     )
     return assistant, jobs
 
@@ -229,20 +232,23 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     stt = start_speech_to_text(plugins, config)
     tts = start_text_to_speech(plugins, config)
     home = Registry(DeviceFile(directory() / DEVICES))
-    assistant, jobs = await build_assistant(plugins, config, JobFile(directory() / JOBS), home)
+    source = play(plugins, config)
+    music = HubMusic(lambda: source.service)
+    store = JobFile(directory() / JOBS)
+    assistant, jobs = await build_assistant(plugins, config, store, home, music)
     _warn(config)
     drivers = await drive(plugins, config, home)
 
     async def started_anew(name: str) -> None:
         """After its setup."""
-        if (why := drivers.restart(name)) is not None:
+        if (why := drivers.restart(name) or source.restart(name)) is not None:
             sys.stderr.write(f"felix: warning: {name} is off: {why}\n")
         elif drivers:
             home.report(HUB, await drivers.devices(), drivers)
 
     relay = SetupRelay(SetupRunner(plugins, config, after=started_anew))
     access = Access(StateFiles(directory()))
-    server = NodeServer(Voice(assistant, stt, tts), access, home, relay)
+    server = NodeServer(Voice(assistant, stt, tts), access, home, relay, music)
     try:
         async with server.serving(*address(config.hub.listen)) as url:
             local = _offer_locally(HubKey(url=_here(url), token=access.local_token))
@@ -327,7 +333,9 @@ async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:
 
 async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
     home = Registry()
-    assistant, jobs = await build_assistant(plugins, config, home=home)
+    source = play(plugins, config)
+    music = HubMusic(lambda: source.service)
+    assistant, jobs = await build_assistant(plugins, config, home=home, music=music)
     _warn(config)
     await drive(plugins, config, home)
     await chat(assistant, jobs, actor=Actor(node="cli"))
@@ -341,6 +349,14 @@ async def drive(plugins: Sequence[Plugin], config: Config, home: Registry) -> Dr
     if drivers:
         home.report(HUB, await drivers.devices(), drivers)
     return drivers
+
+
+def play(plugins: Sequence[Plugin], config: Config) -> MusicSource:
+    """Starts the hub's music service, if one is enabled."""
+    source, failed = start_music(plugins, config)
+    if failed is not None:
+        sys.stderr.write(f"felix: warning: {source.name} is off: {failed}\n")
+    return source
 
 
 def _warn(config: Config) -> None:
