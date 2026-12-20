@@ -1,7 +1,5 @@
-// The hero's house plays its requests by itself, silently, while it's on screen; a click on one
-// plays it aloud. Requests are read from the page: docs/architecture/site.md#the-scene.
-
-import { cue } from "./cues"
+// The hero's house plays its requests by itself while it's on screen; a click plays the one
+// clicked. Requests are read from the page: docs/architecture/site.md#the-scene.
 
 type Mood = "idle" | "sleep" | "listen" | "think" | "speak"
 type Ring = "listen" | "think" | "speak"
@@ -16,18 +14,17 @@ interface Turn {
   change?: string
 }
 
-interface Request {
+interface Scenario {
   item: HTMLLIElement
   button: HTMLButtonElement
   room: string
-  lang: string
   name: string
   turns: Turn[]
 }
 
 interface Playing {
   auto: boolean
-  request?: Request
+  request?: Scenario
   controller: AbortController
 }
 
@@ -50,12 +47,11 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
   const spot = scene.querySelector<SVGGElement>(".cat-spot")
   const pop = scene.querySelector<SVGGElement>(".cat-pop")
   const cat = scene.querySelector<SVGGElement>(".cat-box")
-  const sound = hero.querySelector<HTMLButtonElement>('[data-control="sound"]')
   const pause = hero.querySelector<HTMLButtonElement>('[data-control="pause"]')
   const clock = scene.querySelector(".clock-text")
   const timer = scene.querySelector(".timer-text")
   const timerRing = scene.querySelector<SVGCircleElement>(".timer-ring")
-  if (!asked || !answered || !live || !spot || !pop || !cat || !sound || !pause) return
+  if (!asked || !answered || !live || !spot || !pop || !cat || !pause) return
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   const room = (id: string) => scene.querySelector<SVGGElement>(`.room.${id}`)
@@ -63,66 +59,9 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
   const idlePlugs = plugs.map((plug) => plug.textContent)
   const requests = [...hero.querySelectorAll<HTMLLIElement>(".requests > li")].flatMap(read)
 
-  // Sound: one context, made on the first click that asks for it.
-  let context: AudioContext | undefined
-  const loaded = new Map<string, Promise<AudioBuffer | undefined>>()
-  const sources = new Set<AudioBufferSourceNode>()
-  const cues = new Map<"up" | "down", AudioBuffer>()
-
-  function load(url: string): Promise<AudioBuffer | undefined> {
-    const audio = context
-    if (!audio) return Promise.resolve(undefined)
-    let buffer = loaded.get(url)
-    if (!buffer) {
-      buffer = fetch(url)
-        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject()))
-        .then((data) => audio.decodeAudioData(data))
-        .catch(() => undefined)
-      loaded.set(url, buffer)
-    }
-    return buffer
-  }
-
-  function sounds(buffer: AudioBuffer, from = 0, seconds?: number) {
-    if (!context) return
-    const source = context.createBufferSource()
-    source.buffer = buffer
-    source.connect(context.destination)
-    source.start(0, from, seconds)
-    sources.add(source)
-    source.addEventListener("ended", () => sources.delete(source))
-  }
-
-  function hush() {
-    for (const source of sources) source.stop()
-    sources.clear()
-  }
-
-  function chime(kind: "up" | "down") {
-    if (!context) return
-    let buffer = cues.get(kind)
-    if (!buffer) {
-      buffer = cue(context, kind)
-      cues.set(kind, buffer)
-    }
-    sounds(buffer)
-  }
-
-  /** Says a line word by word: aloud when given a recording, else as long as it would take. */
-  async function line(
-    text: string,
-    url: string | undefined,
-    show: (text: string) => void,
-    signal: AbortSignal,
-  ) {
-    const buffer = url ? await load(url) : undefined
-    if (signal.aborted) throw new Stopped()
-    let seconds = 0.3 + text.length * 0.062
-    if (buffer) {
-      const [from, length] = trim(buffer)
-      seconds = length
-      sounds(buffer, from, length)
-    }
+  /** Says a line word by word, about as fast as it would be spoken. */
+  async function line(text: string, show: (text: string) => void, signal: AbortSignal) {
+    const seconds = 0.3 + text.length * 0.062
     const words = text.split(" ")
     const total = text.length + words.length
     for (const [i, word] of words.entries()) {
@@ -227,28 +166,24 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
   }
 
   // A request, as the node and the hub go through it: docs/architecture/site.md#the-scene.
-  async function run(request: Request, user: boolean, aloud: boolean, signal: AbortSignal) {
-    const { room: id, lang, name, turns } = request
-    const file = (name: string) => `/voice/${lang}/${name}.mp3`
-    const url = (name: string) => (aloud ? file(name) : undefined)
-    if (aloud) for (const name of lines(request)) void load(file(name))
+  async function run(request: Scenario, user: boolean, signal: AbortSignal) {
+    const { room: id, name, turns } = request
     request.item.classList.add("now")
     if (user) request.button.setAttribute("aria-pressed", "true")
     const call = `${name},`
     try {
       await go(id, signal)
       mood("idle")
-      await line(call, url("felix"), (text) => speech(asked, text), signal)
+      await line(call, (text) => speech(asked, text), signal)
       ring(id, "listen")
       mood("listen")
-      if (aloud) chime("up")
       await sleep(350, signal)
       for (const [i, turn] of turns.entries()) {
         const said = (text: string) => (i === 0 ? `${call} ${text}` : text)
         flow(id, "down")
         hub("hear")
         if (i > 0) quiet()
-        await line(turn.say, url(`${turn.id}-say`), (text) => speech(asked, said(text)), signal)
+        await line(turn.say, (text) => speech(asked, said(text)), signal)
         flow(id)
         hub("understand", turn.by === "agent" ? stage?.dataset.agent : stage?.dataset.intents)
         ring(id, "think")
@@ -266,7 +201,7 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
         mood("speak")
         if (user && live)
           live.textContent = `${asked?.dataset.label}: ${said(turn.say)}. ${name}: ${turn.answer}`
-        await line(turn.answer, url(turn.id), (text) => speech(answered, text, name), signal)
+        await line(turn.answer, (text) => speech(answered, text, name), signal)
         flow(id)
         hub()
         ring(id, "listen")
@@ -277,10 +212,8 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
       quiet()
       ring(id)
       mood("idle")
-      if (aloud) chime("down")
       await sleep(500, signal)
     } finally {
-      hush()
       quiet()
       flow(id)
       hub()
@@ -332,7 +265,7 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
         first = false
         const request = requests[next]
         if (!request) return
-        await run(request, false, false, signal)
+        await run(request, false, signal)
         next = (next + 1) % requests.length
         if (next === 0) {
           // Back to the start: the cat goes back to its sofa, and the house to how it was.
@@ -360,22 +293,11 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
         resume = window.setTimeout(loop, RESUME_MS)
         return
       }
-      const aloud = sound?.getAttribute("aria-pressed") === "true"
-      if (aloud) {
-        context ??= new AudioContext()
-        void context.resume()
-      }
       begin({ auto: false, request, controller: new AbortController() }, (signal) =>
-        run(request, true, aloud, signal),
+        run(request, true, signal),
       )
     })
   }
-
-  sound.addEventListener("click", () => {
-    const on = sound.getAttribute("aria-pressed") !== "true"
-    sound.setAttribute("aria-pressed", String(on))
-    if (!on) hush()
-  })
 
   pause.addEventListener("click", () => {
     const paused = pause.getAttribute("aria-pressed") !== "true"
@@ -398,7 +320,7 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
   document.addEventListener("visibilitychange", () => (document.hidden ? halt() : loop()))
 }
 
-function read(item: HTMLLIElement): Request[] {
+function read(item: HTMLLIElement): Scenario[] {
   const button = item.querySelector("button")
   if (!button) return []
   const turns = [...item.querySelectorAll<HTMLElement>(".turn")].map((turn) => ({
@@ -409,27 +331,8 @@ function read(item: HTMLLIElement): Request[] {
     plugin: turn.dataset.plugin,
     change: turn.dataset.change,
   }))
-  const { room = "", lang = "en", name = "" } = item.dataset
-  return [{ item, button, room, lang, name, turns }]
-}
-
-/** The recordings a request plays, in public/voice/{lang}/: scripts/voice.ts. */
-function lines(request: Request): string[] {
-  return ["felix", ...request.turns.flatMap((turn) => [`${turn.id}-say`, turn.id])]
-}
-
-/** Where the voice starts and how long it lasts, without the silence around it. */
-function trim(buffer: AudioBuffer): [number, number] {
-  const samples = buffer.getChannelData(0)
-  const loud = (i: number) => Math.abs(samples[i] ?? 0) > 0.01
-  let from = 0
-  let to = samples.length - 1
-  while (from < to && !loud(from)) from++
-  while (to > from && !loud(to)) to--
-  const pad = 0.05 * buffer.sampleRate
-  from = Math.max(0, from - pad)
-  to = Math.min(samples.length, to + pad)
-  return [from / buffer.sampleRate, (to - from) / buffer.sampleRate]
+  const { room = "", name = "" } = item.dataset
+  return [{ item, button, room, name, turns }]
 }
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {

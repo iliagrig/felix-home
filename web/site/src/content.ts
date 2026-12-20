@@ -9,8 +9,7 @@ export type Change = "light-off" | "light-on" | "music" | "timer" | "alarm" | "r
 export const REPO = "https://github.com/iliagrig/felix-home"
 const DOCS = `${REPO}/blob/main`
 
-/** One phrase and Felix's answer. scripts/voice.ts records them into public/voice/{lang}/:
- * the asker's `say` as {id}-say.mp3, Felix's `answer` as {id}.mp3. */
+/** One phrase and Felix's answer. */
 export interface Turn {
   id: string
   say: string
@@ -252,7 +251,6 @@ export interface Strings {
     title: string
     lead: string
     pick: string
-    sound: string
     pause: string
     followUp: string
     you: string
@@ -292,8 +290,7 @@ const en: Strings = {
   hero: {
     title: "Say “Felix”, and your home answers",
     lead: "A voice assistant you run yourself. It hears you in any room, does what you ask through plugins, and answers there in about a second.",
-    pick: "Pick a request to hear it",
-    sound: "Sound",
+    pick: "Pick a request to watch it",
     pause: "Pause",
     followUp: "a follow-up, without the name",
     you: "You",
@@ -431,8 +428,7 @@ const ru: Strings = {
   hero: {
     title: "Скажите «Феликс», и дом ответит",
     lead: "Голосовой ассистент, который вы запускаете сами. Слышит в любой комнате, делает что просят через плагины и отвечает там же примерно за секунду.",
-    pick: "Нажмите на фразу, чтобы услышать",
-    sound: "Звук",
+    pick: "Выберите фразу, чтобы посмотреть",
     pause: "Пауза",
     followUp: "переспрос, без имени",
     you: "Вы",

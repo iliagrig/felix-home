@@ -227,8 +227,6 @@ button {
   stroke: none;
 }
 
-[data-control="sound"][aria-pressed="true"] .off,
-[data-control="sound"][aria-pressed="false"] .on,
 [data-control="pause"][aria-pressed="true"] .on,
 [data-control="pause"][aria-pressed="false"] .off {
   display: none;
@@ -734,11 +732,11 @@ button {
   counter-increment: step;
 }
 
-.steps h3 {
+.step-title {
   font-size: 24px;
 }
 
-.steps h3::before {
+.step-title::before {
   content: counter(step);
   display: block;
   margin-bottom: 8px;

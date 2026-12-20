@@ -10,8 +10,7 @@
   "scripts": {
     "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
-    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/links.ts",
-    "voice": "node scripts/voice.ts"
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/links.ts"
   },
   "dependencies": {
     "@felix/brand": "workspace:*",
