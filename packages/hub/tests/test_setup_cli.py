@@ -1,6 +1,7 @@
 import asyncio
 import io
 import re
+import threading
 from collections.abc import Awaitable, Callable
 from typing import Any, cast
 
@@ -8,7 +9,7 @@ import pytest
 from pydantic import BaseModel
 
 from felix_hub.adapters.node_server import NodeServer
-from felix_hub.adapters.setup_cli import SetupCliError, Terminal, setup
+from felix_hub.adapters.setup_cli import PASTE, SetupCliError, Terminal, setup
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import Access
 from felix_hub.application.assistant import Assistant
@@ -140,6 +141,38 @@ def test_a_login_takes_the_address_the_browser_ended_on() -> None:
     assert lines[2].startswith("  https://radio.example/login?state=")
     assert lines[3:] == ["Linked c0de."]
     assert person.prompts == ["Or paste the address your browser ended on: "]
+
+
+class Browsing(Typing):
+    """A person who logs in in the browser and leaves the paste prompt unanswered."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.prompted = threading.Event()
+        self.gone = threading.Event()
+
+    def ask(self, prompt: str) -> str:
+        self.out.write(prompt)  # as input() does, without a line end
+        self.prompted.set()
+        self.gone.wait(5)
+        raise EOFError
+
+
+def test_a_browser_that_comes_back_first_ends_the_paste_prompts_line() -> None:
+    person = Browsing()
+
+    async def log_in(key: HubKey, relay: SetupRelay) -> int:
+        flow = asyncio.create_task(setup(key, "radio", None, person.terminal))
+        await asyncio.to_thread(person.prompted.wait, 5)
+        [state] = re.findall(r"state=(\S+)", person.out.getvalue())
+        assert relay.callback({"code": "c0de", "state": state})
+        return await flow
+
+    try:
+        assert at_a_hub(log_in) == 0
+    finally:
+        person.gone.set()
+    assert person.out.getvalue().endswith(f"{PASTE}\nLinked c0de.\n")
 
 
 def test_a_failed_flow_says_why_and_exits_1() -> None:
