@@ -1,7 +1,10 @@
-/* The site around the house: brand.css holds the palette, house.css the rooms, cat.css the cat.
- * Dusk everywhere; light only where Felix is. */
+/* The site around the house: brand.css holds the palette, cat.css the cat.
+ * Dusk everywhere; light only where Felix is. The scene is the one thing that moves by itself. */
 :root {
   --line: rgb(163 169 209 / 0.22);
+  --deep: #151a38;
+  --device: #262c57;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   font-family: var(--round);
   font-size: 18px;
   line-height: 1.55;
@@ -26,9 +29,9 @@ body {
 }
 
 .wrap {
-  max-width: 1080px;
+  max-width: 1200px;
   margin-inline: auto;
-  padding-inline: 24px;
+  padding-inline: 28px;
 }
 
 a {
@@ -50,8 +53,9 @@ h3 {
 }
 
 h2 {
-  font-size: clamp(32px, 4.4vw, 44px);
-  line-height: 1.1;
+  font-size: clamp(34px, 4.6vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
 }
 
 h3 {
@@ -65,7 +69,7 @@ p {
 
 .lead {
   max-width: 34em;
-  margin-top: 12px;
+  margin-top: 14px;
   color: var(--haze);
 }
 
@@ -73,8 +77,28 @@ q {
   quotes: auto;
 }
 
-main > section {
-  padding-top: 136px;
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Top and bottom */
@@ -89,7 +113,7 @@ main > section {
 }
 
 .top {
-  padding-top: 28px;
+  padding-top: 24px;
 }
 
 .wordmark {
@@ -102,13 +126,15 @@ main > section {
 .top nav,
 .bottom nav {
   display: flex;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 8px 24px;
   font-weight: 700;
 }
 
 .top nav a,
 .bottom nav a {
   color: var(--haze);
+  text-decoration: none;
 }
 
 .top nav a:hover,
@@ -117,7 +143,7 @@ main > section {
 }
 
 .bottom {
-  margin-top: 152px;
+  margin-top: 160px;
   padding-bottom: 56px;
 }
 
@@ -126,255 +152,598 @@ main > section {
   height: 61px;
 }
 
-/* Hero: one lit room, and the cat in it */
+/* Hero: the requests on the left, the house that plays them on the right */
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
-  align-items: end;
-  gap: 56px;
-  padding-top: 64px;
+  grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px 56px;
+  max-width: 1320px;
+  margin-inline: auto;
+  padding: 36px 28px 0;
 }
 
 .hero h1 {
-  font-size: clamp(44px, 7.2vw, 84px);
-  line-height: 0.98;
-  letter-spacing: -0.03em;
+  font-size: clamp(40px, 4.4vw, 60px);
+  line-height: 1;
+  letter-spacing: -0.035em;
   text-wrap: balance;
 }
 
 .hero .lead {
-  margin-top: 24px;
-  font-size: 20px;
+  margin-top: 20px;
+  font-size: 19px;
   text-wrap: pretty;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.pick {
   margin-top: 36px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--haze);
 }
 
-.button {
-  display: inline-block;
-  padding: 14px 28px;
-  border: 2px solid var(--ginger);
+/* The scene's own controls, in its corner as on a player. */
+.controls {
+  position: absolute;
+  bottom: 1%;
+  left: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 9px;
+  border: 1.5px solid var(--line);
   border-radius: 999px;
+  font-size: 14px;
   font-weight: 800;
-  color: var(--cocoa);
-  background: var(--ginger);
-  text-decoration: none;
-}
-
-.button:hover {
-  background: #f7ad69;
-  border-color: #f7ad69;
-}
-
-.button.ghost {
-  color: var(--milk);
+  color: var(--haze);
   background: none;
-  border-color: var(--line);
+  cursor: pointer;
 }
 
-.button.ghost:hover {
+.toggle:hover {
+  color: var(--milk);
   border-color: var(--haze);
 }
 
-.cottage .rooms {
-  grid-template-columns: 1fr;
+.toggle svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.cottage .room {
-  min-height: 340px;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 0 6px;
+.toggle .fill {
+  fill: currentColor;
+  stroke: none;
 }
 
-.cottage .room .cat-box {
-  align-self: center;
-  width: 228px;
-  height: 217px;
+[data-control="sound"][aria-pressed="true"] .off,
+[data-control="sound"][aria-pressed="false"] .on,
+[data-control="pause"][aria-pressed="true"] .on,
+[data-control="pause"][aria-pressed="false"] .off {
+  display: none;
 }
 
-/* Listen: a row lights up while Felix says its answer */
+.requests {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
 
-.answers {
+.requests button {
   display: grid;
-  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
-  gap: 24px 64px;
-  align-items: start;
+  grid-template-columns: 30px minmax(0, 1fr);
+  column-gap: 12px;
+  width: 100%;
+  padding: 11px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.35;
+  text-align: left;
+  background: none;
+  cursor: pointer;
+  transition: background-color 0.2s;
 }
 
-.answers-head {
+.requests button:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.requests .playing {
+  grid-row: 1 / span 2;
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 50%;
+  color: var(--cocoa);
+  background: var(--ginger);
+}
+
+.requests .playing .bars {
+  display: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.requests .playing .fill {
+  fill: currentColor;
+}
+
+.turn {
+  display: block;
+  grid-column: 2;
+}
+
+.turn + .turn {
+  margin-top: 4px;
+}
+
+.requests .name {
+  color: var(--haze);
+  font-weight: 700;
+}
+
+.follow {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--haze);
+}
+
+.requests .now button {
+  color: var(--lamp);
+}
+
+.requests .now .playing {
+  background: var(--lamp);
+}
+
+.requests .now .playing .fill {
+  display: none;
+}
+
+.requests .now .playing .bars {
+  display: inline;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bars 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes bars {
+  to {
+    transform: scaleY(0.55);
+  }
+}
+
+/* How it works: the path stays put while its steps scroll past */
+
+.how {
+  padding-top: 168px;
+}
+
+.how-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 64px;
+}
+
+.how-side {
   position: sticky;
-  top: 32px;
+  top: 64px;
+  align-self: start;
 }
 
-.speaker {
-  width: 150px;
-  height: 143px;
+/* The path is the hero's house zoomed in: a room, its wire, the hub. */
+.path {
+  max-width: 400px;
   margin-top: 40px;
 }
 
-.exchanges {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.exchange {
+.station {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 20px;
-  padding: 20px;
-  border-top: 1px solid var(--line);
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--wall);
   transition:
     background-color 0.3s,
     color 0.3s;
 }
 
-.exchange:last-child {
-  border-bottom: 1px solid var(--line);
+.station b {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.2;
 }
 
-.said {
+.station small {
+  font-size: 14px;
   color: var(--haze);
 }
 
-.answer {
-  grid-column: 2;
-  margin-top: 4px;
-  font-size: 22px;
-  font-weight: 800;
-  line-height: 1.3;
-}
-
-.play {
+.mark {
   grid-row: span 2;
-  align-self: center;
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  padding: 0;
-  border: 0;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
-  color: var(--cocoa);
-  background: var(--ginger);
-  cursor: pointer;
+  color: var(--haze);
+  background: var(--night);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
 }
 
-.play:hover {
-  background: #f7ad69;
+.room-station {
+  padding: 16px 16px 14px;
+  border-bottom: 6px solid var(--roof);
+  border-radius: 6px;
+  background: var(--night);
 }
 
-.play svg {
-  width: 24px;
-  height: 24px;
-  fill: currentColor;
+.path-wire {
+  display: block;
+  width: 4px;
+  height: 52px;
+  margin-left: 36px;
+  background: var(--wall);
 }
 
-.play .icon-stop,
-.play[aria-pressed="true"] .icon-play {
-  display: none;
+.path-hub {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 22px;
+  background: var(--night);
 }
 
-.play[aria-pressed="true"] .icon-stop {
-  display: inline;
+.path-hub-name {
+  margin: 0 0 2px 4px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--haze);
 }
 
-.exchange.playing {
+.station.passed .mark {
+  color: var(--ginger);
+}
+
+.station.now {
   color: var(--cocoa);
   background: var(--lamp);
 }
 
-.exchange.playing .said {
-  color: var(--cocoa);
+.room-station.now {
+  background: radial-gradient(120% 95% at 50% 0%, #ffe8b4 0%, var(--lamp) 42%, #f3b15c 100%);
 }
 
-.exchange.playing .play {
+.station.now small {
+  color: rgb(59 42 32 / 0.75);
+}
+
+.station.now .mark {
   color: var(--lamp);
   background: var(--cocoa);
 }
 
+/* The phrase goes down the wire as it's heard, the answer comes back up. */
+.path[data-at="1"] .path-wire,
+.path[data-at="4"] .path-wire {
+  background: repeating-linear-gradient(var(--lamp) 0 6px, transparent 6px 16px) 0 0 / 4px 16px;
+  animation: wire-down 0.5s linear infinite;
+}
+
+.path[data-at="4"] .path-wire {
+  background-image: repeating-linear-gradient(var(--ginger) 0 6px, transparent 6px 16px);
+  animation-name: wire-up;
+}
+
+@keyframes wire-down {
+  to {
+    background-position: 0 16px;
+  }
+}
+
+@keyframes wire-up {
+  to {
+    background-position: 0 -16px;
+  }
+}
+
+.story {
+  list-style: none;
+  margin: 0;
+  padding: 12vh 0 18vh;
+  counter-reset: step;
+}
+
+.story li {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44vh;
+  counter-increment: step;
+}
+
+/* Steps away from the middle step back, but stay readable: 4.5:1 at least. */
+.story.tracked li {
+  opacity: 0.8;
+  transition: opacity 0.4s;
+}
+
+.story.tracked li.now {
+  opacity: 1;
+}
+
+.story h3 {
+  font-size: clamp(26px, 3vw, 34px);
+  letter-spacing: -0.02em;
+}
+
+.story h3::before {
+  content: counter(step) "  ";
+  color: var(--haze);
+  transition: color 0.4s;
+}
+
+.story .now h3::before {
+  color: var(--lamp);
+}
+
+.story p {
+  max-width: 28em;
+  margin-top: 10px;
+  font-size: 19px;
+  color: var(--haze);
+}
+
+.story .figure {
+  order: -1;
+  margin: 0 0 6px;
+  font-size: clamp(56px, 7vw, 92px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--lamp);
+}
+
+/* Plugins: a socket for each part of the path, its plugins plugged in */
+
+.plugins {
+  padding-top: 120px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 40px;
+}
+
+.socket {
+  padding: 18px 14px 14px;
+  border-radius: 22px;
+  background: var(--night);
+}
+
+.socket h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px 4px;
+  font-size: 18px;
+  color: var(--lamp);
+}
+
+.socket ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.socket.act ul {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.plug {
+  position: relative;
+  padding: 10px 12px 11px 18px;
+  border-radius: 12px;
+  background: var(--wall);
+}
+
+/* The prong that sits in the socket. */
+.plug::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 7px;
+  height: 18px;
+  margin-top: -9px;
+  border-radius: 3px;
+  background: var(--ginger);
+}
+
+.plug b {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.via {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--milk);
+  background: var(--roof);
+}
+
+.plug span,
+.plug q {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--haze);
+}
+
+.plug.yours {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 2px dashed rgb(242 153 74 / 0.6);
+  background: none;
+}
+
+.plug.yours::before {
+  display: none;
+}
+
+.yours-link {
+  display: block;
+  width: 100%;
+  padding: 14px;
+  font-weight: 900;
+  text-align: center;
+  text-decoration: none;
+  color: var(--ginger);
+}
+
+.yours-link:hover {
+  color: var(--lamp);
+}
+
+.code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 300px);
+  align-items: center;
+  gap: 24px 40px;
+  margin: 28px 0 0;
+}
+
+.code pre {
+  margin: 0;
+  padding: 22px 26px;
+  overflow-x: auto;
+  border-radius: 22px;
+  font: 15px / 1.65 var(--mono);
+  color: var(--milk);
+  background: var(--deep);
+}
+
+.code .k {
+  color: var(--ginger);
+}
+
+.code .s {
+  color: var(--lamp);
+}
+
+.code .d,
+.code .f {
+  color: #c4c9ef;
+}
+
+.code figcaption {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.write {
+  display: block;
+  margin-top: 12px;
+  font-size: 18px;
+}
+
 /* Why Felix: a word, then a line */
 
+.why {
+  padding-top: 160px;
+}
+
 .points {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 56px;
   margin: 32px 0 0;
 }
 
 .points div {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 4px 24px;
   padding: 18px 0;
   border-top: 1px solid var(--line);
 }
 
 .points dt {
-  font-weight: 900;
   font-size: 20px;
+  font-weight: 900;
 }
 
 .points dd {
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--haze);
 }
 
-/* How it works: the house, then what each part does */
+/* Start: three commands */
 
-.how-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 64px;
-  align-items: center;
-  margin-top: 40px;
-}
-
-.how .rooms {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.how .room {
-  min-height: 210px;
-  padding: 58px 10px 0 14px;
-}
-
-.how .room-text h3 {
-  font-size: 22px;
-}
-
-.how .room .cat-box {
-  width: 72px;
-  height: 68px;
-}
-
-.rooms > :nth-child(2) {
-  --i: 1;
-}
-
-.rooms > :nth-child(3) {
-  --i: 2;
+.start {
+  padding-top: 160px;
 }
 
 .steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px;
   list-style: none;
-  margin: 0;
+  margin: 36px 0 0;
   padding: 0;
   counter-reset: step;
 }
 
-.steps li {
+.step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 3px solid var(--roof);
   counter-increment: step;
+}
+
+.steps h3 {
+  font-size: 24px;
 }
 
 .steps h3::before {
   content: counter(step);
-  display: inline-block;
-  min-width: 1.4em;
+  display: block;
+  margin-bottom: 8px;
+  font-size: 56px;
+  line-height: 1;
   color: var(--lamp);
 }
 
@@ -382,110 +751,142 @@ main > section {
   color: var(--haze);
 }
 
-.how .steps {
-  display: grid;
-  gap: 28px;
+.command {
+  display: flex;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--deep);
 }
 
-.how .steps p {
-  padding-left: 1.4em;
+.command code {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font: 14px / 1.5 var(--mono);
+  white-space: nowrap;
 }
 
-/* What it does */
-
-.skills {
-  list-style: none;
-  margin: 32px 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 48px;
-}
-
-.skills li {
-  padding: 18px 0;
-  border-top: 1px solid var(--line);
-}
-
-.skills small {
-  margin-left: 10px;
+.copy {
+  flex: none;
+  padding: 0 14px;
+  border: 0;
   font-size: 14px;
-  font-weight: 700;
-  color: var(--haze);
+  font-weight: 800;
+  background: var(--wall);
+  cursor: pointer;
 }
 
-.skills q {
-  color: var(--haze);
-}
-
-/* Start */
-
-.start .steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 40px;
-  margin-top: 40px;
-}
-
-.start .steps li {
-  padding-top: 20px;
-  border-top: 3px solid var(--roof);
-}
-
-.start .steps h3 {
-  font-size: 24px;
-}
-
-.start .steps h3::before {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 56px;
-  line-height: 1;
-}
-
-.start .steps p {
-  margin: 10px 0 14px;
+.copy:hover {
+  background: var(--roof);
 }
 
 .guide {
+  margin-top: auto;
   font-weight: 800;
 }
 
-/* Narrow screens: one column */
+/* Narrower screens */
+
+@media (max-width: 1060px) {
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .socket.act {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 960px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding-top: 28px;
+  }
+
+  .pitch {
+    display: contents;
+  }
+
+  .stage {
+    order: 1;
+    margin-top: 28px;
+  }
+
+  .pick,
+  .requests {
+    order: 2;
+  }
+
+  .code {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 @media (max-width: 860px) {
-  .hero,
-  .answers,
-  .how-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .hero {
-    gap: 48px;
-    padding-top: 40px;
-  }
-
-  .cottage {
-    max-width: 420px;
-  }
-
-  .answers-head {
-    position: static;
-  }
-
-  .speaker {
-    width: 96px;
-    height: 91px;
-    margin-top: 20px;
+  .section-link {
+    display: none;
   }
 
   .how-grid {
-    gap: 40px;
+    display: block;
   }
 
-  .start .steps {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 32px;
+  .how-side {
+    display: contents;
+  }
+
+  /* On a phone the path is a row of marks that stays at the top while the steps go by. */
+  .path {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    justify-content: space-between;
+    max-width: none;
+    margin: 28px -28px 0;
+    padding: 10px 28px;
+    background: rgb(30 37 71 / 0.94);
+  }
+
+  .path-hub {
+    display: contents;
+  }
+
+  .path-wire,
+  .path-hub-name,
+  .station b,
+  .station small {
+    display: none;
+  }
+
+  .station,
+  .room-station,
+  .station.now,
+  .room-station.now {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .station.now .mark {
+    color: var(--cocoa);
+    background: var(--lamp);
+  }
+
+  .story {
+    padding: 8vh 0 12vh;
+  }
+
+  .story li {
+    min-height: 52vh;
   }
 }
 
@@ -494,53 +895,36 @@ main > section {
     font-size: 17px;
   }
 
-  main > section {
-    padding-top: 104px;
+  .wrap,
+  .hero {
+    padding-inline: 20px;
   }
 
-  .points div {
+  .path {
+    margin-inline: -20px;
+    padding-inline: 20px;
+  }
+
+  .board,
+  .socket.act ul,
+  .points {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .skills {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .exchange {
-    padding: 16px 12px;
-    column-gap: 14px;
-  }
-
-  .answer {
-    font-size: 19px;
-  }
-
-  .how .rooms {
-    gap: 8px;
-    padding: 8px;
-  }
-
-  .how .room {
-    min-height: 170px;
-    padding: 50px 6px 0 10px;
-  }
-
-  .how .room-text h3 {
-    font-size: 17px;
-  }
-
-  .how .room-text p {
-    font-size: 14px;
-  }
-
-  .how .room .cat-box {
-    width: 56px;
-    height: 53px;
+  .how,
+  .plugins,
+  .why,
+  .start {
+    padding-top: 112px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .exchange {
-    transition: none;
+  .hero *,
+  .how * {
+    /* biome-ignore lint/complexity/noImportantStyles: no animation may outrank reduced motion */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: nor any transition */
+    transition: none !important;
   }
 }

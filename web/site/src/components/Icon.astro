@@ -1,0 +1,16 @@
+---
+// The path's parts, one mark each: in "How it works" and on the plugin board.
+interface Props {
+  name: "node" | "hear" | "understand" | "act" | "speak"
+}
+
+const paths = {
+  node: "M4 10c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 10v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4",
+  hear: "M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2",
+  understand: "M12 3l2 6.5 6.5 2.5-6.5 2.5-2 6.5-2-6.5-6.5-2.5 6.5-2.5z",
+  act: "M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
+  speak: "M4 9h4l5-4v14l-5-4H4zM16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11",
+}
+---
+
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[Astro.props.name]}></path></svg>
