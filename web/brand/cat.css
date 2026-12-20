@@ -1,4 +1,5 @@
-/* The mascot's states, as in docs/assets/banner.svg. */
+/* The mascot's states, as in docs/assets/banner.svg. A mood is a bare class on .cat-box
+ * (idle, sleep, listen, think, speak, confused): a page class of the same name styles the cat too. */
 .cat * {
   transform-box: view-box;
 }

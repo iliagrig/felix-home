@@ -1,7 +1,7 @@
 // ▶ plays an answer; the row lights up and the cat speaks while it does. One answer at a time.
 
 const audio = new Audio()
-const speaker = document.querySelector<HTMLElement>(".listen .speaker")
+const speaker = document.querySelector<HTMLElement>(".answers .speaker")
 let playing: HTMLButtonElement | null = null
 
 function mood(name: "idle" | "think" | "speak") {
