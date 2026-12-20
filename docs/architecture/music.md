@@ -89,10 +89,11 @@ sequenceDiagram
 |---|---|
 | Link | `felix setup spotify` on the hub: the home's own app, a PKCE login in the browser ([setup](setup.md#a-login-in-the-browser)). Tokens in `state_dir("spotify")`, readable by the hub's user only |
 | Speaker | The node's entry in `speakers`, a Connect device's name, matched to its id at each command; none: the device playing now |
-| Play by name | Search with `best_match`, then Start/Resume Playback on the speaker: a track by `uris`, an artist, album or playlist by `context_uri` |
-| Resume | Start/Resume Playback on the speaker; nothing to resume: the liked songs |
+| Play by name | Search with `best_match`, then Start/Resume Playback on the speaker: a track by `uris`, an artist, album or playlist by `context_uri`. What plays, once Spotify shows it, within 2 s; else what the search found |
+| Resume | Start/Resume Playback on the speaker; playing elsewhere: Transfer Playback to it; nothing to resume: the 50 latest liked songs |
 | Lower | When a node's turn starts and its speaker plays: Set Playback Volume to `duck` × its volume. At the turn's end, back, unless the turn set a volume |
-| Tokens | The access token renewed as it lapses. The refresh token lapses 6 months after the login: Felix says to link again |
+| Tokens | The access token renewed as it lapses, and once on a 401. The refresh token lapses 6 months after the login: `invalid_grant`, Felix says to link again |
+| Failures | 403 `PREMIUM_REQUIRED`: `premium`; 404: `no_speaker`; 429, 5xx, 3 s without an answer: `unreachable`. Pausing what's paused, a 403, is no failure |
 
 Spotify's terms, as of 2026-12-20:
 
@@ -103,6 +104,7 @@ Spotify's terms, as of 2026-12-20:
 | Developer Policy III.3, from 2027-01-07: no agent or assistant, AI ones included, that lets a user control Spotify by voice | Felix is one: a home enabling `spotify` takes that on ([0020](../adr/0020-music-one-skill-over-a-service-port.md)) |
 | Soloist, Spotify's own headless Connect device: Linux arm64, armv7, x86_64, Apple Silicon. A key per Premium user; builds expire after 90 days; no redistribution | Slice 3: the person downloads it, Felix starts it |
 | No API for Jam | [Out of scope](#out-of-scope) |
+| Since February 2026, `/me` has no `product`, and Search gives at most 10 a type | Premium shows as a 403 `PREMIUM_REQUIRED` at the first command; one result is all `play` needs |
 
 ## API
 
@@ -208,7 +210,7 @@ async def play(args: MusicRequest, ctx: Context) -> MusicPlaying | MusicFailed: 
 | Concern | Answer |
 |---|---|
 | Languages: what the user says and hears | Commands' examples in `en` and `ru`. Names in any language through the agent; titles and artists as Spotify has them |
-| Time: zones, daylight saving | Doesn't apply. The relink date is shown in `hub.timezone` |
+| Time: zones, daylight saving | Doesn't apply. The relink date is UTC's: a flow doesn't get the hub's zone |
 | Errors: what the user hears, what the logs get | A `MusicFailure`, worded by the agent: «Колонка на кухне выключена», «Не нашёл такого», «Spotify надо подключить заново: felix setup spotify». Spotify's status and error reason in the log |
 | Offline: what works without internet | Nothing: Spotify is a cloud service |
 | Users: who asked, what they may do | Whoever a node hears plays on the home's account. Accounts per person come with users |
