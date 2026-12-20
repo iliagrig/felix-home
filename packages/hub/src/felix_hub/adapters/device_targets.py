@@ -6,41 +6,26 @@ them: «люстру» is «Люстра». Kinds, «включи», «выкл�
 language's word list, colours by their stems too: «синий» is «синим».
 """
 
-import re
 import tomllib
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from functools import cache
 from importlib.resources.abc import Traversable
-from typing import Any, Final, Literal, NamedTuple
+from typing import Final, Literal
 
-import snowballstemmer  # type: ignore[import-untyped]
-from number_parser import parse as digits
 from pydantic import BaseModel, JsonValue
 
-from felix_hub.adapters.durations import NUMBER_WORDS
+from felix_hub.adapters.words import (
+    Levels,
+    Word,
+    level_spans,
+    levels_said,
+    occurrences,
+    phrase_stems,
+    said_words,
+    split_words,
+    stem,
+)
 from felix_protocol import Device, DeviceKind
-
-_WORDS: Final = re.compile(r"[^\W\d_]+(?:[-'\u2019][^\W\d_]+)*")
-ALGORITHMS: Final = {
-    "da": "danish",
-    "de": "german",
-    "en": "english",
-    "es": "spanish",
-    "fi": "finnish",
-    "fr": "french",
-    "it": "italian",
-    "nl": "dutch",
-    "no": "norwegian",
-    "pl": "polish",
-    "pt": "portuguese",
-    "ru": "russian",
-    "sv": "swedish",
-    "tr": "turkish",
-    "uk": "ukrainian",
-}
-"""Snowball's stemmer for each language code; a language without one matches words as said."""
-
 
 HUES: Final = {
     "red": 0,
@@ -57,24 +42,11 @@ WHITES: Final = {"warm": 0.0, "neutral": 0.5, "cold": 1.0}
 """Each white of the word lists, from warm to cold."""
 STEP: Final = 0.25
 """Of «ярче» and «темнее»."""
-_PERCENT: Final = re.compile(r"(\d+(?:[.,]\d+)?)\s*%")
-_TOKENS: Final = re.compile(r"\d+(?:[.,]\d+)?|[^\W\d_]+")
 
 type _Colour = Literal["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink"]
 type _White = Literal["warm", "neutral", "cold"]
 type _Shade = tuple[str, str]
 """`colour` or `white`, and which."""
-
-
-class _Brightness(BaseModel, extra="forbid", frozen=True):
-    said: tuple[str, ...] = ()
-    """Before a number: «яркость 30»."""
-    percent: tuple[str, ...] = ()
-    """After a number: «30 процентов»."""
-    full: tuple[str, ...] = ()
-    least: tuple[str, ...] = ()
-    up: tuple[str, ...] = ()
-    down: tuple[str, ...] = ()
 
 
 class _Devices(BaseModel, extra="forbid", frozen=True):
@@ -83,21 +55,13 @@ class _Devices(BaseModel, extra="forbid", frozen=True):
     kinds: dict[DeviceKind, tuple[str, ...]] = {}
     places: tuple[str, ...] = ()
     """Words before a room: «на кухне», "in the kitchen"."""
-    brightness: _Brightness = _Brightness()
+    brightness: Levels = Levels()
     colours: dict[_Colour, tuple[str, ...]] = {}
     whites: dict[_White, tuple[str, ...]] = {}
 
 
 class _WordList(BaseModel, frozen=True):
     devices: _Devices | None = None
-
-
-class _Word(NamedTuple):
-    said: str
-    """Lowercase, «ё» without its dots."""
-    stem: str
-    start: int
-    end: int
 
 
 @dataclass(frozen=True)
@@ -134,17 +98,19 @@ class DeviceTargets:
         lists = _word_lists(directory)
         self._kinds = {
             language: {
-                _stem(language, word): kind for kind, words in words.kinds.items() for word in words
+                stem(language, word): kind for kind, words in words.kinds.items() for word in words
             }
             for language, words in lists.items()
         }
         self._places = {
-            language: sorted((tuple(_said(place)) for place in words.places), key=len, reverse=True)
+            language: sorted(
+                (tuple(said_words(place)) for place in words.places), key=len, reverse=True
+            )
             for language, words in lists.items()
         }
 
     def read(self, text: str, language: str) -> JsonValue | None:
-        words = _words(text, language)
+        words = split_words(text, language)
         found = self._found(words, language)
         if self._elsewhere(words, found, language):
             return None
@@ -165,7 +131,7 @@ class DeviceTargets:
             return {"kind": str(kinds.pop()), **room}
         return None
 
-    def _elsewhere(self, words: Sequence[_Word], found: Sequence[_Found], language: str) -> bool:
+    def _elsewhere(self, words: Sequence[Word], found: Sequence[_Found], language: str) -> bool:
         """«на кухне» in a home without «Кухня»: the agent asks, rather than the node's room
         going dark."""
         starts = {name.first for name in found}
@@ -183,19 +149,19 @@ class DeviceTargets:
 
     def where(self, text: str, language: str) -> list[tuple[int, int]]:
         """Names and rooms: the matcher hears them as X, so «включи X» fits any lamp."""
-        words = _words(text, language)
+        words = split_words(text, language)
         return [
             (words[name.first].start, words[name.last - 1].end)
             for name in self._found(words, language)
         ]
 
-    def _found(self, words: Sequence[_Word], language: str) -> list[_Found]:
+    def _found(self, words: Sequence[Word], language: str) -> list[_Found]:
         """Names said, the longest first; none overlaps another."""
         stems = [word.stem for word in words]
         taken: set[int] = set()
         found = []
         for name, room in self._names(language):
-            for first in _occurrences(stems, name[1]):
+            for first in occurrences(stems, name[1]):
                 last = first + len(name[1])
                 if taken.isdisjoint(range(first, last)):
                     taken.update(range(first, last))
@@ -212,13 +178,13 @@ class DeviceTargets:
             ((name, stems), room)
             for name, room in names
             # A lamp called «Свет» is one of the lights «свет» means, in any language's phrase.
-            if (stems := tuple(word.stem for word in _words(name, language)))
+            if (stems := tuple(word.stem for word in split_words(name, language)))
             and (room or not self._kind_word(name))
         ]
         return sorted(stemmed, key=lambda name: (-len(name[0][1]), name[1]))
 
     def _kind_word(self, name: str) -> bool:
-        return any(_stem(language, name) in kinds for language, kinds in self._kinds.items())
+        return any(stem(language, name) in kinds for language, kinds in self._kinds.items())
 
 
 class OnOffWords:
@@ -228,14 +194,14 @@ class OnOffWords:
     def __init__(self, directory: Traversable) -> None:
         self._phrases = {
             language: [
-                *((tuple(_said(phrase)), True) for phrase in lists.on),
-                *((tuple(_said(phrase)), False) for phrase in lists.off),
+                *((tuple(said_words(phrase)), True) for phrase in lists.on),
+                *((tuple(said_words(phrase)), False) for phrase in lists.off),
             ]
             for language, lists in _word_lists(directory).items()
         }
 
     def read(self, text: str, language: str) -> JsonValue | None:
-        said = _said(text)
+        said = said_words(text)
         phrases = self._phrases.get(language, [])
         for together in (True, False):
             found = {on for phrase, on in phrases if _says(said, phrase, together=together)}
@@ -257,26 +223,22 @@ class BrightnessWords:
         words = self._lists.get(language)
         if words is None:
             return None
-        if language in NUMBER_WORDS:
-            text = digits(text, language=language) or text
-        stems = [word.stem for word in _words(text, language)]
         found: set[tuple[str, float]] = set()
-        for percent in [
-            *_PERCENT.findall(text),
-            *(n for n, _, _ in _percents(text, words, language)),
-        ]:
-            level = float(percent.replace(",", ".")) / 100
-            if not 0 < level <= 1:
-                return None
-            found.add(("level", max(level, 0.01)))
-        for phrases, reading in [
-            (words.full, ("level", 1.0)),
-            (words.least, ("level", 0.01)),
-            (words.up, ("step", STEP)),
-            (words.down, ("step", -STEP)),
-        ]:
-            if any(_found(stems, _stems(phrase, language)) for phrase in phrases):
-                found.add(reading)
+        for said in levels_said(text, words, language):
+            match said:
+                case "full":
+                    found.add(("level", 1.0))
+                case "least":
+                    found.add(("level", 0.01))
+                case "up":
+                    found.add(("step", STEP))
+                case "down":
+                    found.add(("step", -STEP))
+                case percent:
+                    level = percent / 100
+                    if not 0 < level <= 1:
+                        return None
+                    found.add(("level", max(level, 0.01)))
         if len(found) != 1:
             return None
         [(name, value)] = found
@@ -286,9 +248,7 @@ class BrightnessWords:
         """Levels in digits: the matcher hears them as X, so «30 процентов» fits 40 too."""
         if (words := self._lists.get(language)) is None:
             return []
-        spans = {match.span(1) for match in _PERCENT.finditer(text)}
-        spans |= {(start, end) for _, start, end in _percents(text, words, language)}
-        return sorted(spans)
+        return level_spans(text, words, language)
 
 
 class ShadeWords:
@@ -301,12 +261,12 @@ class ShadeWords:
             language: sorted(
                 [
                     *(
-                        (_stems(phrase, language), ("colour", colour))
+                        (phrase_stems(phrase, language), ("colour", colour))
                         for colour, phrases in words.colours.items()
                         for phrase in phrases
                     ),
                     *(
-                        (_stems(phrase, language), ("white", white))
+                        (phrase_stems(phrase, language), ("white", white))
                         for white, phrases in words.whites.items()
                         for phrase in phrases
                     ),
@@ -322,7 +282,7 @@ class ShadeWords:
         }
 
     def read(self, text: str, language: str) -> JsonValue | None:
-        found = {shade for _, _, shade in self._found(_words(text, language), language)}
+        found = {shade for _, _, shade in self._found(split_words(text, language), language)}
         if len(found) > 1 and ("white", "neutral") in found:
             found.discard(("white", "neutral"))  # «тёплый белый»
         if len(found) != 1:
@@ -334,7 +294,7 @@ class ShadeWords:
 
     def where(self, text: str, language: str) -> list[tuple[int, int]]:
         """Colours only: whites are weather words too, «холодно», "how cold is it"."""
-        words = _words(text, language)
+        words = split_words(text, language)
         found = self._found(words, language)
         return sorted(
             (words[first].start, words[last - 1].end)
@@ -347,84 +307,25 @@ class ShadeWords:
         in any colour, and far from «включи свет в X»."""
         return self._blue.get(language, "")
 
-    def _found(self, words: Sequence[_Word], language: str) -> list[tuple[int, int, _Shade]]:
+    def _found(self, words: Sequence[Word], language: str) -> list[tuple[int, int, _Shade]]:
         """Shades said, the longest first; none overlaps another."""
         stems = [word.stem for word in words]
         taken: set[int] = set()
         found: list[tuple[int, int, _Shade]] = []
         for phrase, shade in self._phrases.get(language, []):
-            for first in _occurrences(stems, phrase):
+            for first in occurrences(stems, phrase):
                 if taken.isdisjoint(range(first, first + len(phrase))):
                     taken.update(range(first, first + len(phrase)))
                     found.append((first, first + len(phrase), shade))
         return found
 
 
-def _percents(text: str, words: _Brightness, language: str) -> Iterator[tuple[str, int, int]]:
-    """Numbers before a percent word, «30 процентов»; or ending the phrase, just after the word
-    for brightness: «яркость на 30», not «яркость две трети»."""
-    matches = list(_TOKENS.finditer(text))
-    tokens = [match.group() for match in matches]
-    percent = {_stem(language, word) for word in words.percent}
-    said = {_stem(language, word) for word in words.said}
-    for index, token in enumerate(tokens):
-        if not token[0].isdigit():
-            continue
-        after = _stem(language, tokens[index + 1]) if index + 1 < len(tokens) else ""
-        before = {_stem(language, word) for word in tokens[max(0, index - 2) : index]}
-        if after in percent or (index == len(tokens) - 1 and said & before):
-            yield token, *matches[index].span()
-
-
-def _stems(phrase: str, language: str) -> tuple[str, ...]:
-    return tuple(word.stem for word in _words(phrase, language))
-
-
-def _found(stems: Sequence[str], phrase: Sequence[str]) -> bool:
-    return bool(phrase) and any(True for _ in _occurrences(stems, phrase))
-
-
 def _says(said: Sequence[str], phrase: Sequence[str], *, together: bool) -> bool:
     if together:
-        return any(True for _ in _occurrences(said, phrase))
+        return any(True for _ in occurrences(said, phrase))
     words = iter(said)
     return all(word in words for word in phrase)
 
 
 def _at(words: Sequence[str], index: int, phrase: Sequence[str]) -> bool:
     return tuple(words[index : index + len(phrase)]) == tuple(phrase)
-
-
-def _occurrences(words: Sequence[str], phrase: Sequence[str]) -> Iterator[int]:
-    size = len(phrase)
-    for first in range(len(words) - size + 1):
-        if tuple(words[first : first + size]) == tuple(phrase):
-            yield first
-
-
-def _words(text: str, language: str) -> list[_Word]:
-    return [
-        _Word(said, _stem(language, said), match.start(), match.end())
-        for match in _WORDS.finditer(text)
-        if (said := _plain(match.group()))
-    ]
-
-
-def _said(text: str) -> list[str]:
-    return [_plain(word) for word in _WORDS.findall(text)]
-
-
-def _stem(language: str, word: str) -> str:
-    algorithm = ALGORITHMS.get(language)
-    if algorithm is None:
-        return _plain(word)
-    return str(_stemmer(algorithm).stemWord(_plain(word)))
-
-
-@cache
-def _stemmer(algorithm: str) -> Any:
-    return snowballstemmer.stemmer(algorithm)
-
-
-def _plain(word: str) -> str:
-    return word.casefold().replace("ё", "е")  # noqa: RUF001 - Russian
