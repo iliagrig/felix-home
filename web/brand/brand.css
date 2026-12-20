@@ -1,0 +1,15 @@
+/* The house at dusk: Felix's palette and type, for the dashboard and the site. */
+@import "@fontsource-variable/nunito";
+
+:root {
+  --dusk: #1e2547;
+  --wall: #2b3463;
+  --roof: #353f78;
+  --night: #232b55;
+  --lamp: #ffd27a;
+  --ginger: #f2994a;
+  --milk: #fff3e0;
+  --haze: #a3a9d1;
+  --cocoa: #3b2a20;
+  --round: "Nunito Variable", ui-rounded, system-ui, sans-serif;
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@felix/brand",
+  "private": true,
+  "description": "Felix's look for the dashboard and the site: the palette, the cat, the house",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "5.3.1"
+  }
+}

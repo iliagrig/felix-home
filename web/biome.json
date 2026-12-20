@@ -25,7 +25,7 @@
   },
   "overrides": [
     {
-      "includes": ["dashboard/src/cat/cat.css"],
+      "includes": ["brand/cat.css"],
       "linter": {
         "rules": {
           "complexity": {

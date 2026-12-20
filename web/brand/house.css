@@ -1,0 +1,207 @@
+/* Felix's rooms in cross-section: a lamp on where Felix is, dark where its cat sleeps.
+ * Markup: section.house > div.roof + ul.rooms > li.room[.lit] > span.lamp + div.room-text + the cat. */
+
+.house {
+  position: relative;
+  padding-top: 26px;
+}
+
+.house::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 21%;
+  width: 28px;
+  height: 64px;
+  background: var(--roof);
+}
+
+.roof {
+  position: relative;
+  height: 84px;
+  margin: 0 -14px;
+  background: var(--roof);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.rooms {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  background: var(--wall);
+}
+
+.house::after {
+  content: "";
+  display: block;
+  height: 3px;
+  margin: 0 -14px;
+  border-radius: 2px;
+  background: var(--roof);
+}
+
+.room {
+  position: relative;
+  min-height: 196px;
+  padding: 58px 14px 0 18px;
+  display: flex;
+  flex-direction: column;
+  background: var(--night);
+  border-bottom: 6px solid var(--roof);
+}
+
+.room::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 95% at 50% 0%, #ffe8b4 0%, var(--lamp) 42%, #f3b15c 100%);
+  opacity: 0;
+}
+
+.room > * {
+  position: relative;
+}
+
+.room-text {
+  padding-bottom: 8px;
+  color: var(--milk);
+}
+
+/* On the floor, under the name: the two never fight for width. */
+.room .cat-box {
+  align-self: flex-end;
+  margin-top: auto;
+}
+
+.room-text h3 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
+}
+
+.room-text p {
+  margin: 4px 0 0;
+  color: var(--haze);
+}
+
+.lamp {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 36px;
+  height: 42px;
+  translate: -50% 0;
+}
+
+.lamp::before {
+  content: "";
+  position: absolute;
+  left: 17px;
+  width: 2px;
+  height: 24px;
+  background: var(--roof);
+}
+
+.lamp::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  width: 36px;
+  height: 18px;
+  border-radius: 18px 18px 4px 4px;
+  background: var(--roof);
+}
+
+@media (max-width: 520px) {
+  .rooms {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+
+  .room {
+    min-height: 170px;
+    padding-left: 14px;
+  }
+
+  .room-text h3 {
+    font-size: 22px;
+  }
+}
+
+.room.lit::before {
+  opacity: 1;
+}
+
+.room.lit .lamp::after {
+  background: #fff6dc;
+  box-shadow: 0 8px 26px 6px rgb(255 246 220 / 0.8);
+}
+
+.room.lit .room-text,
+.room.lit .room-text p {
+  color: var(--cocoa);
+}
+
+/* The one moment of motion: the lights come on, room by room, and again when a node comes. */
+.room.lit::before,
+.room.lit .lamp::after,
+.room.lit .room-text,
+.room.lit .room-text p {
+  animation: 0.8s ease-out calc(150ms + var(--i, 0) * 160ms) both;
+}
+
+.room.lit::before {
+  animation-name: lights-on;
+}
+
+.room.lit .lamp::after {
+  animation-name: bulb-on;
+}
+
+.room.lit .room-text,
+.room.lit .room-text p {
+  animation-name: ink-on;
+}
+
+@keyframes lights-on {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  35% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes bulb-on {
+  0% {
+    background: var(--roof);
+    box-shadow: none;
+  }
+}
+
+@keyframes ink-on {
+  0%,
+  30% {
+    color: var(--milk);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .room.lit::before,
+  .room.lit .lamp::after,
+  .room.lit .room-text,
+  .room.lit .room-text p {
+    animation: none;
+  }
+}

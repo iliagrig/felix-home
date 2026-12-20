@@ -1,5 +1,5 @@
-import markup from "./cat.svg?raw"
-import "./cat.css"
+import markup from "@felix/brand/cat.svg?raw"
+import "@felix/brand/cat.css"
 
 export type Mood = "idle" | "sleep" | "listen" | "think" | "speak" | "confused"
 
