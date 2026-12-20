@@ -1,0 +1,611 @@
+/* The house in the hero, as src/scene.ts plays it: docs/architecture/site.md#the-scene.
+ * Its parts change by classes; everything that moves is here. */
+
+.stage {
+  position: relative;
+  container: stage / inline-size;
+}
+
+.scene {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.scene text {
+  font-family: var(--round);
+}
+
+.sky circle {
+  fill: var(--milk);
+  opacity: 0.5;
+}
+
+.sky .moon {
+  opacity: 0.92;
+}
+
+.sky .moon-shade {
+  fill: var(--dusk);
+  opacity: 1;
+}
+
+.roof,
+.chimney {
+  fill: var(--roof);
+}
+
+.roof {
+  stroke: var(--roof);
+  stroke-width: 18;
+  stroke-linejoin: round;
+}
+
+.attic {
+  fill: var(--night);
+  stroke: var(--wall);
+  stroke-width: 8;
+}
+
+.walls {
+  fill: var(--wall);
+}
+
+/* A room's furniture is ink: brown in lamplight, a shade of the night in the dark. */
+.room {
+  --ink: rgb(163 169 209 / 0.07);
+  --ink-2: rgb(163 169 209 / 0.12);
+  --ink-3: rgb(163 169 209 / 0.18);
+  --label: rgb(163 169 209 / 0.6);
+}
+
+.room.lit {
+  --ink: rgb(59 42 32 / 0.12);
+  --ink-2: rgb(59 42 32 / 0.22);
+  --ink-3: rgb(59 42 32 / 0.34);
+  --label: rgb(59 42 32 / 0.62);
+}
+
+.room.study {
+  --i: 1;
+}
+
+.room.kitchen {
+  --i: 2;
+}
+
+.room.living {
+  --i: 3;
+}
+
+.wallpaper {
+  fill: var(--night);
+}
+
+.ink {
+  fill: var(--ink);
+}
+
+.ink-2 {
+  fill: var(--ink-2);
+}
+
+.ink-3 {
+  fill: var(--ink-3);
+}
+
+.room-name {
+  fill: var(--label);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.light,
+.cone {
+  opacity: 0;
+}
+
+.room.lit .light {
+  opacity: 1;
+}
+
+.room.lit .cone {
+  opacity: 0.55;
+}
+
+.room.lit .light,
+.room.lit .cone {
+  animation: lights-on 0.8s ease-out calc(250ms + var(--i, 0) * 170ms) both;
+}
+
+@keyframes lights-on {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  35% {
+    opacity: 0.3;
+  }
+}
+
+.floor,
+.shade {
+  fill: var(--roof);
+}
+
+.cord {
+  stroke: var(--roof);
+  stroke-width: 3;
+}
+
+.bulb {
+  fill: var(--roof);
+}
+
+.room.lit .bulb {
+  fill: #fff6dc;
+}
+
+.device {
+  fill: var(--device);
+}
+
+.blanket {
+  fill: rgb(53 63 120 / 0.3);
+}
+
+.room.lit .blanket {
+  fill: rgb(53 63 120 / 0.6);
+}
+
+.pillow {
+  fill: var(--milk);
+  opacity: 0.15;
+}
+
+.room.lit .pillow {
+  opacity: 0.8;
+}
+
+.glass {
+  fill: #1a2044;
+}
+
+.frame {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 8;
+}
+
+.window-moon,
+.window-star {
+  fill: var(--milk);
+  transition: opacity 0.6s;
+}
+
+.window-star {
+  opacity: 0.7;
+}
+
+.cloud {
+  fill: #7d84b3;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+
+.drop {
+  stroke: #b8cdff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+.study.rain .cloud {
+  opacity: 1;
+}
+
+.study.rain .window-star,
+.study.rain .window-moon {
+  opacity: 0;
+}
+
+.study.rain .drop {
+  opacity: 0.9;
+  animation: rain 0.7s linear infinite;
+}
+
+.study.rain .drop:nth-child(even) {
+  animation-delay: -0.35s;
+}
+
+@keyframes rain {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-10px, 34px);
+  }
+}
+
+.book {
+  fill: var(--ink-3);
+}
+
+.book-2 {
+  fill: rgb(242 153 74 / 0.55);
+}
+
+.clock-text,
+.timer-text {
+  fill: var(--lamp);
+  opacity: 0.3;
+  font-size: 17px;
+  font-weight: 800;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+}
+
+.bedroom.alarm .clock-text,
+.kitchen.timer .timer-text {
+  opacity: 1;
+}
+
+.timer-ring {
+  fill: none;
+  stroke: var(--lamp);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  transition: stroke-dashoffset 1s linear;
+}
+
+.speaker-cone {
+  fill: #1b2045;
+  stroke: var(--haze);
+  stroke-opacity: 0.4;
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.note {
+  fill: none;
+  stroke: var(--lamp);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.living.music .speaker-cone {
+  stroke: var(--lamp);
+  stroke-opacity: 0.8;
+  animation: thump 0.42s ease-in-out infinite alternate;
+}
+
+.living.music .note {
+  animation: note 2.4s ease-out infinite;
+}
+
+.living.music .note:nth-child(2) {
+  animation-delay: 0.8s;
+}
+
+.living.music .note:nth-child(3) {
+  animation-delay: 1.6s;
+}
+
+@keyframes thump {
+  to {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes note {
+  0% {
+    opacity: 0;
+    transform: translate(0, 12px);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(18px, -30px) rotate(10deg);
+  }
+}
+
+/* A node: its ring lights while Felix listens, spins while it thinks, glows ginger as it speaks. */
+.puck {
+  fill: var(--device);
+}
+
+.puck-top {
+  fill: #323a6e;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--haze);
+  stroke-opacity: 0.45;
+  stroke-width: 3.5;
+  transition: stroke 0.2s;
+}
+
+.halo {
+  fill: var(--lamp);
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 0.3s;
+}
+
+.node.listen .ring,
+.node.think .ring {
+  stroke: var(--lamp);
+  stroke-opacity: 1;
+}
+
+.node.speak .ring {
+  stroke: var(--ginger);
+  stroke-opacity: 1;
+}
+
+.node.listen .halo {
+  opacity: 0.35;
+  animation: breathe 1.6s ease-in-out infinite alternate;
+}
+
+.node.speak .halo {
+  fill: var(--ginger);
+  opacity: 0.45;
+  animation: breathe 0.45s ease-in-out infinite alternate;
+}
+
+.node.think .ring {
+  stroke-dasharray: 30 20;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.25);
+  }
+}
+
+@keyframes spin {
+  to {
+    stroke-dashoffset: -50;
+  }
+}
+
+.soil {
+  fill: #161b37;
+}
+
+.grass {
+  fill: var(--roof);
+}
+
+.ground ellipse {
+  fill: #1d2346;
+}
+
+/* The hub: the part at work lights, with the plugin doing it. */
+.cellar {
+  fill: var(--night);
+  stroke: #2f3768;
+  stroke-width: 3;
+}
+
+.hub-name {
+  fill: var(--haze);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.module {
+  fill: var(--wall);
+  transition: fill 0.2s;
+}
+
+.stage-name {
+  fill: var(--milk);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.stage-plug {
+  fill: var(--haze);
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.led {
+  fill: var(--roof);
+}
+
+.step.on .module {
+  fill: var(--lamp);
+}
+
+.step.on .stage-name,
+.step.on .stage-plug {
+  fill: var(--cocoa);
+}
+
+.step.on .led {
+  fill: var(--ginger);
+}
+
+.chevron {
+  fill: none;
+  stroke: var(--haze);
+  stroke-opacity: 0.5;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The wires: the phrase streams down in lamplight, the answer back up in ginger. */
+.cable,
+.flow {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.cable {
+  stroke: #39427a;
+  stroke-width: 3;
+}
+
+.flow {
+  stroke: var(--lamp);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-dasharray: 4 14;
+  opacity: 0;
+}
+
+.port {
+  fill: #39427a;
+}
+
+.wire.down .flow,
+.wire.up .flow {
+  opacity: 1;
+}
+
+.wire.down .flow {
+  animation: down 0.5s linear infinite;
+}
+
+.wire.up .flow {
+  stroke: var(--ginger);
+  animation: up 0.5s linear infinite;
+}
+
+.wire.down .port {
+  fill: var(--lamp);
+}
+
+.wire.up .port {
+  fill: var(--ginger);
+}
+
+@keyframes down {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+@keyframes up {
+  to {
+    stroke-dashoffset: 18;
+  }
+}
+
+/* One cat: it's wherever it was called. */
+.scene .cat-box svg {
+  width: 112px;
+  height: 106px;
+}
+
+.cat-spot.at-living {
+  transform: translate(854px, 544px);
+}
+
+.cat-spot.at-kitchen {
+  transform: translate(476px, 598px);
+}
+
+.cat-spot.at-bedroom {
+  transform: translate(384px, 324px);
+}
+
+.cat-spot.at-study {
+  transform: translate(778px, 298px);
+}
+
+.cat-pop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition:
+    opacity 0.22s,
+    transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.cat-pop.away {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+/* What's said, in the sky over the house, as a chat: the asker on the left, Felix on the right. */
+.bubble {
+  position: absolute;
+  top: 1%;
+  left: 0.5%;
+  max-width: 31%;
+  margin: 0;
+  padding: 0.45em 0.85em 0.55em;
+  border: 1.5px solid rgb(163 169 209 / 0.4);
+  border-radius: 1em 1em 1em 0.3em;
+  font-size: clamp(13px, 2cqi, 17px);
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--milk);
+  background: var(--deep);
+  opacity: 0;
+  translate: 0 6px;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    translate 0.2s;
+}
+
+.bubble::before {
+  content: attr(data-label);
+  display: block;
+  font-size: 0.75em;
+  color: var(--haze);
+}
+
+.bubble.shown {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.bubble.felix {
+  left: auto;
+  right: 0.5%;
+  border-color: var(--ginger);
+  border-radius: 1em 1em 0.3em 1em;
+  color: var(--cocoa);
+  background: var(--ginger);
+}
+
+.bubble.felix::before {
+  color: rgb(59 42 32 / 0.7);
+}
+
+/* On a phone the sky is too small to talk in: what's said goes under the house. */
+@container stage (max-width: 540px) {
+  .bubble {
+    position: static;
+    max-width: none;
+    min-height: 3.9em;
+    margin-top: 8px;
+    font-size: 15px;
+  }
+
+  .controls {
+    position: static;
+    margin-top: 10px;
+  }
+}

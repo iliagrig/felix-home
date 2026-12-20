@@ -1,12 +1,12 @@
 ---
 import "@felix/brand/brand.css"
 import "@felix/brand/cat.css"
-import "@felix/brand/house.css"
 import "../site.css"
 import icon from "@felix/brand/cat.svg?url"
-import { exchanges, home, type Lang, REPO, strings } from "../content"
+import { home, type Lang, REPO, type Stage, strings } from "../content"
 import Cat from "./Cat.astro"
-import Listen from "./Listen.astro"
+import Hero from "./Hero.astro"
+import Icon from "./Icon.astro"
 
 interface Props {
   lang: Lang
@@ -15,15 +15,24 @@ interface Props {
 const { lang } = Astro.props
 const other: Lang = lang === "en" ? "ru" : "en"
 const t = strings[lang]
-// Felix answers in the language it's asked in: one line in the other language shows it.
-const heard = [
-  ...exchanges[lang].filter((exchange) => exchange.id !== "weather").map((e) => ({ ...e, lang })),
-  ...exchanges[other]
-    .filter((exchange) => exchange.id === "weather")
-    .map((e) => ({ ...e, lang: other })),
-]
 const site = Astro.site
 const url = (path: string) => new URL(path, site).href
+const guide = `${REPO}/blob/main/docs/guides/write-a-plugin.md`
+const marks = ["node", "hear", "understand", "act", "speak"] as const
+const sockets: { stage: Stage; plugs: { name: string; does: string }[] }[] = [
+  { stage: "hear", plugs: t.plugins.hear },
+  { stage: "understand", plugs: t.plugins.understand },
+  { stage: "speak", plugs: t.plugins.speak },
+]
+// The guide's own example, coloured by hand: no highlighter that needs inline styles.
+const code = [
+  `plugin = <span class="f">Plugin</span>(<span class="s">"clock"</span>)`,
+  ``,
+  `<span class="d">@plugin.command</span>(examples=[<span class="s">"what time is it"</span>, <span class="s">"what's the time"</span>])`,
+  `<span class="k">async def</span> <span class="f">now</span>() -> CurrentTime:`,
+  `    <span class="s">"""Tell the current time."""</span>`,
+  `    <span class="k">return</span> <span class="f">CurrentTime</span>(time=datetime.<span class="f">now</span>(UTC))`,
+].join("\n")
 ---
 
 <!doctype html>
@@ -51,33 +60,136 @@ const url = (path: string) => new URL(path, site).href
     <header class="top wrap">
       <a class="wordmark" href={home[lang]}>Felix Home</a>
       <nav>
+        <a class="section-link" href="#how">{t.nav.how}</a>
+        <a class="section-link" href="#plugins">{t.nav.plugins}</a>
+        <a class="section-link" href="#start">{t.nav.start}</a>
         <a href={REPO}>GitHub</a>
         <a href={home[other]} hreflang={other} lang={other} data-lang={other}>{strings[other].language}</a>
       </nav>
     </header>
 
     <main>
-      <section class="hero wrap">
-        <div class="pitch">
-          <h1>{t.hero.title}</h1>
-          <p class="lead">{t.hero.lead}</p>
-          <p class="actions">
-            <a class="button" href="#start">{t.hero.start}</a>
-            <a class="button ghost" href={REPO}>GitHub</a>
-          </p>
-        </div>
-        <div class="house cottage" aria-hidden="true">
-          <div class="roof"></div>
-          <div class="rooms">
-            <div class="room lit">
-              <span class="lamp"></span>
-              <Cat mood="idle" class="hero-cat" />
+      <Hero lang={lang} />
+
+      <section class="how" id="how">
+        <div class="wrap how-grid">
+          <div class="how-side">
+            <h2>{t.how.title}</h2>
+            <p class="lead">{t.how.lead}</p>
+            <div class="path" aria-hidden="true">
+              <div class="station room-station">
+                <span class="mark">
+                  <Icon name="node" />
+                </span>
+                <b>{t.how.path[0]?.name}</b>
+                <small>{t.how.path[0]?.text}</small>
+              </div>
+              <span class="path-wire"></span>
+              <div class="path-hub">
+                <p class="path-hub-name">{t.scene.hub}</p>
+                {
+                  t.how.path.slice(1).map((station, i) => (
+                    <div class="station">
+                      <span class="mark">
+                        <Icon name={marks[i + 1] ?? "node"} />
+                      </span>
+                      <b>{station.name}</b>
+                      <small>{station.text}</small>
+                    </div>
+                  ))
+                }
+              </div>
             </div>
           </div>
+          <ol class="story">
+            {
+              t.how.steps.map((step) => (
+                <li>
+                  {step.figure && <p class="figure">{step.figure}</p>}
+                  <h3>{step.name}</h3>
+                  <p>{step.text}</p>
+                </li>
+              ))
+            }
+          </ol>
         </div>
       </section>
 
-      <Listen lang={lang} heard={heard} />
+      <section class="plugins wrap" id="plugins">
+        <h2>{t.plugins.title}</h2>
+        <p class="lead">{t.plugins.lead}</p>
+        <div class="board">
+          {
+            sockets.slice(0, 2).map((socket) => (
+              <div class="socket">
+                <h3>
+                  <Icon name={socket.stage} />
+                  {t.scene.stages[socket.stage]}
+                </h3>
+                <ul>
+                  {socket.plugs.map((plug) => (
+                    <li class="plug">
+                      <b>{plug.name}</b>
+                      <span>{plug.does}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          }
+          <div class="socket act">
+            <h3>
+              <Icon name="act" />
+              {t.scene.stages.act}
+            </h3>
+            <ul>
+              {
+                t.plugins.skills.map((skill) => (
+                  <li class="plug">
+                    <b>
+                      {skill.name}
+                      {skill.via && <small class="via">{skill.via}</small>}
+                    </b>
+                    <q>{skill.say}</q>
+                  </li>
+                ))
+              }
+              <li class="plug yours">
+                <a class="yours-link" href={guide}>
+                  + {t.plugins.yours}
+                </a>
+              </li>
+            </ul>
+          </div>
+          {
+            sockets.slice(2).map((socket) => (
+              <div class="socket">
+                <h3>
+                  <Icon name={socket.stage} />
+                  {t.scene.stages[socket.stage]}
+                </h3>
+                <ul>
+                  {socket.plugs.map((plug) => (
+                    <li class="plug">
+                      <b>{plug.name}</b>
+                      <span>{plug.does}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))
+          }
+        </div>
+        <figure class="code">
+          <pre lang="en"><code set:html={code} /></pre>
+          <figcaption>
+            {t.plugins.code}
+            <a class="write" href={guide}>
+              {t.plugins.write}
+            </a>
+          </figcaption>
+        </figure>
+      </section>
 
       <section class="why wrap" id="why">
         <h2>{t.why.title}</h2>
@@ -93,66 +205,24 @@ const url = (path: string) => new URL(path, site).href
         </dl>
       </section>
 
-      <section class="how wrap" id="how">
-        <h2>{t.how.title}</h2>
-        <div class="how-grid">
-          <div class="house" aria-hidden="true">
-            <div class="roof"></div>
-            <ul class="rooms">
-              {
-                t.how.rooms.map((room) => (
-                  <li class:list={["room", { lit: room.lit }]}>
-                    <span class="lamp" />
-                    <div class="room-text">
-                      <h3>{room.name}</h3>
-                      <p>{room.presence}</p>
-                    </div>
-                    <Cat mood={room.lit ? "idle" : "sleep"} />
-                  </li>
-                ))
-              }
-            </ul>
-          </div>
-          <ol class="steps">
-            {
-              t.how.steps.map((step) => (
-                <li>
-                  <h3>{step.name}</h3>
-                  <p>{step.text}</p>
-                </li>
-              ))
-            }
-          </ol>
-        </div>
-      </section>
-
-      <section class="does wrap" id="does">
-        <h2>{t.does.title}</h2>
-        <ul class="skills">
-          {
-            t.does.skills.map((skill) => (
-              <li>
-                <h3>
-                  {skill.name}
-                  {skill.via && <small>{skill.via}</small>}
-                </h3>
-                <q>{skill.say}</q>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
-
       <section class="start wrap" id="start">
         <h2>{t.start.title}</h2>
         <p class="lead">{t.start.lead}</p>
         <ol class="steps">
           {
             t.start.steps.map((step) => (
-              <li>
+              <li class="step-card">
                 <h3>{step.name}</h3>
                 <p>{step.text}</p>
-                <a class="guide" href={step.href}>{step.link}</a>
+                <div class="command">
+                  <code lang="en">{step.command}</code>
+                  <button class="copy" type="button" data-copy={step.command} data-copied={t.start.copied}>
+                    {t.start.copy}
+                  </button>
+                </div>
+                <a class="guide" href={step.href}>
+                  {step.link}
+                </a>
               </li>
             ))
           }
@@ -170,6 +240,7 @@ const url = (path: string) => new URL(path, site).href
     </footer>
 
     <script>
+      import "../story"
       import "../page"
     </script>
   </body>

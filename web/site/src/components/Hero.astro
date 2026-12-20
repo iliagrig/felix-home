@@ -1,0 +1,88 @@
+---
+// The pitch, the requests and the house that plays them: src/scene.ts reads the requests from here.
+import { heard, type Lang, strings } from "../content"
+import "../scene.css"
+import Scene from "./Scene.astro"
+
+interface Props {
+  lang: Lang
+}
+
+const { lang } = Astro.props
+const t = strings[lang]
+---
+
+<section class="hero">
+  <div class="pitch">
+    <h1>{t.hero.title}</h1>
+    <p class="lead">{t.hero.lead}</p>
+    <p class="pick">{t.hero.pick}</p>
+    <ol class="requests">
+      {
+        heard(lang).map((request) => {
+          const name = strings[request.lang].name
+          return (
+            <li
+              data-room={request.room}
+              data-lang={request.lang}
+              data-name={name}
+              lang={request.lang === lang ? undefined : request.lang}
+            >
+              <button type="button" aria-pressed="false">
+                <svg class="playing" viewBox="0 0 24 24" aria-hidden="true">
+                  <path class="fill" d="M9 7.5v9l7.5-4.5z" />
+                  <path class="bars" d="M7 15v-6M12 18V6M17 15v-6" />
+                </svg>
+                {request.turns.map((turn, i) => (
+                  <span
+                    class="turn"
+                    data-id={turn.id}
+                    data-by={turn.by}
+                    data-plugin={turn.act?.plugin}
+                    data-change={turn.act?.change}
+                  >
+                    <span class="say">
+                      {i === 0 && <span class="name">{name}, </span>}
+                      <span class="words">{turn.say}</span>
+                    </span>
+                    {i > 0 && <small class="follow">{t.hero.followUp}</small>}
+                    <span class="sr">
+                      {name}: <span class="answer">{turn.answer}</span>
+                    </span>
+                  </span>
+                ))}
+              </button>
+            </li>
+          )
+        })
+      }
+    </ol>
+  </div>
+  <div class="stage" data-intents={t.scene.intents} data-agent={t.scene.agent}>
+    <Scene lang={lang} />
+    <p class="bubble you" data-label={t.hero.you} aria-hidden="true"></p>
+    <p class="bubble felix" aria-hidden="true"></p>
+    <div class="controls">
+      <button type="button" class="toggle" data-control="sound" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="fill" d="M4 9h4l5-4v14l-5-4H4z"></path>
+          <path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path>
+          <path class="off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
+        </svg>
+        {t.hero.sound}
+      </button>
+      <button type="button" class="toggle" data-control="pause" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="on fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"></path>
+          <path class="off fill" d="M8 5.5v13l11-6.5z"></path>
+        </svg>
+        {t.hero.pause}
+      </button>
+    </div>
+  </div>
+  <p class="transcript sr" aria-live="polite"></p>
+</section>
+
+<script>
+  import "../scene"
+</script>
