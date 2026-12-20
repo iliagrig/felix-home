@@ -1,6 +1,8 @@
 // The hero's house plays its requests by itself while it's on screen; a click plays the one
 // clicked. Requests are read from the page: docs/architecture/site.md#the-scene.
 
+import { Bubble } from "./chat"
+
 type Mood = "idle" | "sleep" | "listen" | "think" | "speak"
 type Ring = "listen" | "think" | "speak"
 type Stage = "hear" | "understand" | "act" | "speak"
@@ -41,8 +43,8 @@ const svg = stage?.querySelector<SVGSVGElement>(".scene")
 if (hero && stage && svg) start(hero, stage, svg)
 
 function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
-  const asked = stage.querySelector<HTMLElement>(".bubble.you")
-  const answered = stage.querySelector<HTMLElement>(".bubble.felix")
+  const you = stage.querySelector<HTMLElement>(".bubble.you")
+  const felix = stage.querySelector<HTMLElement>(".bubble.felix")
   const live = hero.querySelector<HTMLElement>(".transcript")
   const spot = scene.querySelector<SVGGElement>(".cat-spot")
   const pop = scene.querySelector<SVGGElement>(".cat-pop")
@@ -51,21 +53,23 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
   const clock = scene.querySelector(".clock-text")
   const timer = scene.querySelector(".timer-text")
   const timerRing = scene.querySelector<SVGCircleElement>(".timer-ring")
-  if (!asked || !answered || !live || !spot || !pop || !cat || !pause) return
+  if (!you || !felix || !live || !spot || !pop || !cat || !pause) return
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+  const asked = new Bubble(you, reduced)
+  const answered = new Bubble(felix, reduced)
   const room = (id: string) => scene.querySelector<SVGGElement>(`.room.${id}`)
   const plugs = [...scene.querySelectorAll<SVGTextElement>(".step .stage-plug")]
   const idlePlugs = plugs.map((plug) => plug.textContent)
   const requests = [...hero.querySelectorAll<HTMLLIElement>(".requests > li")].flatMap(read)
 
-  /** Says a line word by word, about as fast as it would be spoken. */
-  async function line(text: string, show: (text: string) => void, signal: AbortSignal) {
+  /** Says a line into a bubble word by word, about as fast as it would be spoken. */
+  async function line(bubble: Bubble, text: string, signal: AbortSignal) {
     const seconds = 0.3 + text.length * 0.062
     const words = text.split(" ")
     const total = text.length + words.length
-    for (const [i, word] of words.entries()) {
-      show(words.slice(0, i + 1).join(" "))
+    for (const word of words) {
+      bubble.word(word)
       await sleep((seconds * 1000 * (word.length + 1)) / total, signal)
     }
   }
@@ -110,17 +114,11 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
     await sleep(reduced.matches ? 0 : 300, signal)
   }
 
-  /** What's said, in the sky over the house: the asker's on the left, Felix's on the right. */
-  function speech(bubble: HTMLElement | null, text: string, label?: string) {
-    if (!bubble) return
-    if (label) bubble.dataset.label = label
-    bubble.textContent = text
-    bubble.classList.add("shown")
-  }
-
-  function quiet() {
-    asked?.classList.remove("shown")
-    answered?.classList.remove("shown")
+  /** The exchange is over: both bubbles float off, the asker's first. */
+  async function quiet() {
+    const gone = asked.close()
+    await new Promise((resolve) => window.setTimeout(resolve, reduced.matches ? 0 : 90))
+    await Promise.all([gone, answered.close()])
   }
 
   let timerEnd = 0
@@ -174,20 +172,28 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
     try {
       await go(id, signal)
       mood("idle")
-      await line(call, (text) => speech(asked, text), signal)
+      asked.open()
+      asked.wave(true)
+      await line(asked, call, signal)
       ring(id, "listen")
       mood("listen")
       await sleep(350, signal)
       for (const [i, turn] of turns.entries()) {
-        const said = (text: string) => (i === 0 ? `${call} ${text}` : text)
+        if (i > 0) {
+          await quiet()
+          asked.open()
+          asked.wave(true)
+        }
         flow(id, "down")
         hub("hear")
-        if (i > 0) quiet()
-        await line(turn.say, (text) => speech(asked, said(text)), signal)
+        await line(asked, turn.say, signal)
+        asked.wave(false)
         flow(id)
         hub("understand", turn.by === "agent" ? stage?.dataset.agent : stage?.dataset.intents)
         ring(id, "think")
         mood("think")
+        answered.open(name)
+        answered.dots(true)
         await sleep(turn.by === "agent" ? 1100 : 500, signal)
         if (turn.plugin) {
           hub("act", turn.plugin)
@@ -200,21 +206,22 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
         ring(id, "speak")
         mood("speak")
         if (user && live)
-          live.textContent = `${asked?.dataset.label}: ${said(turn.say)}. ${name}: ${turn.answer}`
-        await line(turn.answer, (text) => speech(answered, text, name), signal)
+          live.textContent = `${you?.querySelector(".who")?.textContent}: ${i === 0 ? `${call} ` : ""}${turn.say}. ${name}: ${turn.answer}`
+        await line(answered, turn.answer, signal)
         flow(id)
         hub()
         ring(id, "listen")
         mood("listen")
         // The window for a follow-up without the name, shortened: the real one is 8 s.
-        await sleep(i < turns.length - 1 ? 700 : 1500, signal)
+        await sleep(i < turns.length - 1 ? 900 : 1200 + turn.answer.length * 25, signal)
       }
-      quiet()
+      await quiet()
       ring(id)
       mood("idle")
       await sleep(500, signal)
     } finally {
-      quiet()
+      request.item.classList.remove("now")
+      request.button.setAttribute("aria-pressed", "false")
       flow(id)
       hub()
       plugs.forEach((plug, i) => {
@@ -223,8 +230,7 @@ function start(hero: HTMLElement, stage: HTMLElement, scene: SVGSVGElement) {
       ring(id)
       pop?.classList.remove("away")
       if (cat?.classList.contains("sleep") === false) mood("idle")
-      request.item.classList.remove("now")
-      request.button.setAttribute("aria-pressed", "false")
+      await quiet()
     }
   }
 

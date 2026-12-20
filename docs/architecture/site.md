@@ -61,7 +61,7 @@ sequenceDiagram
 
 - It plays the requests in turn while it is on screen; a click on one stops that and plays it. The house keeps what was done: the timer runs on, the light stays off until turned back on.
 - It makes no sound. Answers that `felix chat` gives are its real ones; those of devices and music are worded as the agent words them.
-- What's said shows over the house as a chat: the asker's words on the left, Felix's on the right; on a phone, under the house. Screen readers hear an exchange played by a click; each request's answer is in its button.
+- What's said shows over the house as a chat: the asker's words on the left, Felix's on the right; on a phone, under the house. A bubble springs out of its tail and grows to fit each word as it surfaces; bars show the asker speaking, dots Felix thinking; the exchange floats off. Screen readers hear an exchange played by a click; each request's answer is in its button.
 
 ## Flow
 
@@ -88,7 +88,8 @@ npx pnpm@12.30.1 dev     # the site at localhost:4321
 | Sound | Recorded lines on a click · none | None, the user's choice (2026-12-21): a site that speaks is too much. Felix's voice comes with the browser as a node ([dashboard](dashboard.md#slices), slice 6) |
 | Stopping it | Never · a Pause button | A Pause button: the loop moves for longer than 5 s |
 | Look | The banner's cream · the dashboard's house at dusk | The house at dusk ([dashboard](dashboard.md#decisions)): one brand for both. The palette and the cat live in `web/brand`, which both import; the site draws its own house, the scene |
-| The scene | HTML rooms · one SVG | One SVG, so it scales as a whole down to a phone; what's said over it is HTML. Its parts change through classes, its motion is CSS |
+| The scene | HTML rooms · one SVG | One SVG, so it scales as a whole down to a phone; what's said over it is HTML. Its parts change through classes, its motion is CSS; the bubbles' is the Web Animations API |
+| Animation library | GSAP · none | None: GSAP's license is Webflow's own, not open source, under an AGPL core; the browser's Web Animations API does the bubbles |
 | The cat | A picture · the banner's SVG, animated by CSS | The banner's cat, its CSS states: no animation library, crisp at any size. One cat in the scene: it is wherever it was called |
 | Motion | Effects throughout · one story | The scene plays, the path in How it works follows the scroll; nothing else moves. Under reduced motion, both change state without moving |
 | Script | A framework on every section · islands | Plain HTML, and vanilla scripts: the scene, the scroll story, copying a command, the language. Under 30 KB |
