@@ -31,6 +31,17 @@ class Settle:
     within: float = 2.0
 
 
+@dataclass(frozen=True)
+class Fade:
+    """How the volume goes down as Felix starts listening, and back up as it stops."""
+
+    down: int = 3
+    """Steps, each as the last is set: down at once."""
+    up: int = 5
+    every: float = 0.2
+    """Between steps up: back over ~1 s."""
+
+
 class _Named(BaseModel):
     name: str = ""
 
@@ -79,11 +90,13 @@ class Spotify:
         *,
         duck: float,
         settle: Settle = Settle(),
+        fade: Fade = Fade(),
     ) -> None:
         self._api = api
         self._speakers = {node: _plain(name) for node, name in speakers.items()}
         self._duck = duck
         self._settle = settle
+        self._fade = fade
         self._restore: dict[str, tuple[str, int]] = {}
         """Each lowered node's device and the volume it goes back to; `PAUSED`: it plays again."""
 
@@ -164,9 +177,9 @@ class Spotify:
         if self._duck == 0:
             self._restore[node] = (device, PAUSED)
             await self._api.call("PUT", "/me/player/pause", params={"device_id": device})
-        elif state.device.volume_percent is not None:
-            self._restore[node] = (device, state.device.volume_percent)
-            await self._set_volume(device, round(state.device.volume_percent * self._duck))
+        elif (volume := state.device.volume_percent) is not None:
+            self._restore[node] = (device, volume)
+            await self._fade_to(device, volume, self._lowered(volume), steps=self._fade.down)
 
     async def unduck(self, node: str) -> None:
         if (restore := self._restore.pop(node, None)) is None:
@@ -175,7 +188,25 @@ class Spotify:
         if level == PAUSED:
             await self._api.call("PUT", "/me/player/play", params={"device_id": device})
         else:
-            await self._set_volume(device, level)
+            lowered = self._lowered(level)
+            await self._fade_to(device, lowered, level, steps=self._fade.up, every=self._fade.every)
+
+    def _lowered(self, volume: int) -> int:
+        return round(volume * self._duck)
+
+    async def _fade_to(
+        self, device: str, start: int, end: int, *, steps: int, every: float = 0
+    ) -> None:
+        """From `start` to `end` in `steps`, `every` seconds apart; a step that fails jumps to
+        the end."""
+        levels = [round(start + (end - start) * step / steps) for step in range(1, steps)]
+        for level in dict.fromkeys(level for level in levels if level not in {start, end}):
+            try:
+                await self._set_volume(device, level)
+            except MusicError:
+                break
+            await asyncio.sleep(every)
+        await self._set_volume(device, end)
 
     async def _speaker(self, node: str) -> _Device:
         answer = await self._api.call("GET", "/me/player/devices")

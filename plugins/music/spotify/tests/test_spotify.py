@@ -2,6 +2,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -14,7 +15,7 @@ import pytest
 
 from felix_music_spotify import SpotifyConfig, plugin
 from felix_music_spotify.link import link, status
-from felix_music_spotify.service import Settle, Spotify
+from felix_music_spotify.service import Fade, Settle, Spotify
 from felix_music_spotify.web_api import Store, Tokens, WebApi
 from felix_protocol import SetupForm, SetupWait
 from felix_sdk import (
@@ -30,6 +31,7 @@ from felix_sdk import (
 from felix_sdk.testing import FakeSetup
 
 NOW = datetime(2026, 12, 20, 12, tzinfo=UTC)
+VOLUME = re.compile(r"volume_percent=(\d+)")
 MAC: dict[str, Any] = {"id": "mac-id", "name": "MBP-ILIA", "type": "Computer", "is_active": True}
 PHONE: dict[str, Any] = {
     "id": "phone-id",
@@ -234,7 +236,9 @@ class Home:
             transport = httpx.MockTransport(self.fake.handle)
             async with httpx.AsyncClient(transport=transport) as http:
                 api = WebApi(self.store, http, now=lambda: self.now)
-                spotify = Spotify(api, self.speakers, duck=self.duck, settle=Settle(0, 0))
+                spotify = Spotify(
+                    api, self.speakers, duck=self.duck, settle=Settle(0, 0), fade=Fade(every=0)
+                )
                 return await use(spotify)
 
         return run(main)
@@ -403,6 +407,20 @@ def test_a_turn_lowers_the_nodes_speaker_and_restores_it(home: Home) -> None:
 
     home.run(turn)
     assert heard == [10, 50]
+    assert volumes(home) == [37, 23, 10, 18, 26, 34, 42, 50]
+
+
+def test_a_step_that_fails_jumps_to_the_end(home: Home) -> None:
+    home.fake.item, home.fake.playing = ONE, True
+    home.fake.failing["PUT /me/player/volume"] = _error(429, "API rate limit exceeded")
+    home.run(lambda spotify: spotify.duck("mac"))
+    assert volumes(home) == [37, 10]
+    assert home.fake.volume["mac-id"] == 10
+
+
+def volumes(home: Home) -> list[int]:
+    """Each volume the speaker was asked for, in order."""
+    return [int(level) for call in home.fake.calls for level in VOLUME.findall(call)]
 
 
 def test_a_volume_set_mid_turn_stays_and_steps_from_before_it(home: Home) -> None:
