@@ -26,6 +26,7 @@
 "сколько осталось на таймере" = [{ "timers.left" = {} }]
 "отмени таймер" = [{ "timers.cancel" = {} }]
 "какое число будет через неделю" = [{ "clock.date" = { day = "+7" } }]
+"включи Металлику" = [{ "music.play" = { query = "Metallica", kind = "artist" } }]
 
 # After a conversation: the agent answers `before` first, then the phrase that leans on it.
 

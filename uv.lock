@@ -22,6 +22,7 @@ members = [
     "felix-skill-calculator",
     "felix-skill-clock",
     "felix-skill-devices",
+    "felix-skill-music",
     "felix-skill-timers",
     "felix-skill-weather",
     "felix-stt-gladia",
@@ -669,6 +670,21 @@ requires-dist = [
 name = "felix-skill-devices"
 version = "0.1.0"
 source = { editable = "plugins/skill/devices" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-skill-music"
+version = "0.1.0"
+source = { editable = "plugins/skill/music" }
 dependencies = [
     { name = "felix-sdk" },
     { name = "pydantic" },

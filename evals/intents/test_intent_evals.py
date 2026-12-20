@@ -20,6 +20,7 @@ from felix_hub.adapters.device_targets import (
 )
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
+from felix_hub.adapters.music_words import SkipWords, VolumeWords
 from felix_hub.adapters.plugins import start_embedder
 from felix_hub.adapters.times import Times, TwelveHours
 from felix_hub.adapters.weekdays import Weekdays
@@ -69,6 +70,8 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
             "on_off": OnOffWords(words),
             "brightness": BrightnessWords(words),
             "shade": ShadeWords(words),
+            "volume": VolumeWords(words),
+            "skip": SkipWords(words),
         }
     )
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments, languages=LANGUAGES))

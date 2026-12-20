@@ -88,6 +88,12 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `device_unreachable` | `name`, as its app has it | Гирлянда isn't answering. | Гирлянда не отвечает. |
 | `devices_offline` | | I can't reach the devices at home right now. | Устройства дома сейчас недоступны. |
 | `no_devices` | | I found no such devices. | Не нашёл таких устройств. |
+| `music_playing` | `title`; `artists`, as the service names them | Playing One by Metallica. | Включил: Metallica, «One». |
+| `music_paused` | | Paused. | Поставил на паузу. |
+| `music_volume` | `level`, 0–100 | Volume 30 percent. | Громкость 30 процентов. |
+| `now_playing` | `title`, `artists`, `album`; `paused` | One by Metallica, paused. | Metallica, «One», на паузе. |
+| `nothing_playing` | | Nothing's playing. | Сейчас ничего не играет. |
+| `music_failed` | `failure`: a `MusicFailure` | The music speaker is off. | Колонка для музыки выключена. |
 
 The hub's own messages:
 

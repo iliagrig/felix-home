@@ -25,6 +25,7 @@ from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.fluent_packs import FluentPacks
 from felix_hub.adapters.job_file import JOBS, JobFile
+from felix_hub.adapters.music_words import SkipWords, VolumeWords
 from felix_hub.adapters.node_server import RECHECK_EVERY, NodeServer
 from felix_hub.adapters.plugins import (
     PORTS,
@@ -110,6 +111,8 @@ async def build_assistant(
         "on_off": OnOffWords(PACKS),
         "brightness": BrightnessWords(PACKS),
         "shade": ShadeWords(PACKS),
+        "volume": VolumeWords(PACKS),
+        "skip": SkipWords(PACKS),
     }
     arguments = Arguments(parsers)
     matcher = await SemanticMatcher.create(

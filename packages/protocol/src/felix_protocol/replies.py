@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, BaseModel, Field
 
 from felix_protocol.arithmetic import Arithmetic
+from felix_protocol.music import MusicFailure
 from felix_protocol.times import Weekdays
 
 
@@ -288,6 +289,51 @@ class NoDevices(Reply, frozen=True):
     kind: Literal["no_devices"] = "no_devices"
 
 
+class MusicPlaying(Reply, frozen=True):
+    """The speaker plays `title` by `artists`, as the service names them: resumed, found or
+    skipped to."""
+
+    kind: Literal["music_playing"] = "music_playing"
+    title: str
+    artists: tuple[str, ...]
+
+
+class MusicPaused(Reply, frozen=True):
+    """The speaker's music is paused."""
+
+    kind: Literal["music_paused"] = "music_paused"
+
+
+class MusicVolume(Reply, frozen=True):
+    """The speaker plays at `level`, 0 to 100."""
+
+    kind: Literal["music_volume"] = "music_volume"
+    level: int = Field(ge=0, le=100)
+
+
+class NowPlaying(Reply, frozen=True):
+    """What the speaker plays, or holds paused."""
+
+    kind: Literal["now_playing"] = "now_playing"
+    title: str
+    artists: tuple[str, ...]
+    album: str | None = None
+    paused: bool = False
+
+
+class NothingPlaying(Reply, frozen=True):
+    """No speaker of the home's account plays or holds anything."""
+
+    kind: Literal["nothing_playing"] = "nothing_playing"
+
+
+class MusicFailed(Reply, frozen=True):
+    """The music service couldn't do it, and why."""
+
+    kind: Literal["music_failed"] = "music_failed"
+    failure: MusicFailure
+
+
 REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     CurrentTime,
     TimeIn,
@@ -323,4 +369,10 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     DeviceUnreachable,
     DevicesOffline,
     NoDevices,
+    MusicPlaying,
+    MusicPaused,
+    MusicVolume,
+    NowPlaying,
+    NothingPlaying,
+    MusicFailed,
 )

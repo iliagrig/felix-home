@@ -13,6 +13,7 @@ ARG PACKAGES="\
     --package felix-skill-calculator \
     --package felix-skill-clock \
     --package felix-skill-devices \
+    --package felix-skill-music \
     --package felix-skill-timers \
     --package felix-skill-weather \
     --package felix-stt-gladia \

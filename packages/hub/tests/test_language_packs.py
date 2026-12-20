@@ -35,12 +35,19 @@ from felix_protocol import (
     DevicesSwitched,
     DeviceUnreachable,
     ListedAlarm,
+    MusicFailed,
+    MusicFailure,
+    MusicPaused,
+    MusicPlaying,
+    MusicVolume,
     NoAlarms,
     NoDevices,
     NoForecast,
     NoSuchAlarm,
     NoSuchTimer,
+    NothingPlaying,
     NoTimers,
+    NowPlaying,
     Reply,
     SoonestAlarmCancelled,
     SoonestTimerCancelled,
@@ -101,6 +108,12 @@ SAMPLES: dict[type[Reply], Reply] = {
     DeviceUnreachable: DeviceUnreachable(name="Люстра"),
     DevicesOffline: DevicesOffline(),
     NoDevices: NoDevices(),
+    MusicPlaying: MusicPlaying(title="Enter Sandman", artists=("Metallica",)),
+    MusicPaused: MusicPaused(),
+    MusicVolume: MusicVolume(level=30),
+    NowPlaying: NowPlaying(title="Enter Sandman", artists=("Metallica",)),
+    NothingPlaying: NothingPlaying(),
+    MusicFailed: MusicFailed(failure=MusicFailure.NO_SPEAKER),
 }
 
 
@@ -552,3 +565,38 @@ def test_a_list_is_said_only_through_a_function(tmp_path: Path) -> None:
     (tmp_path / "en.ftl").write_text("listed = On { $days }.\n")
     with pytest.raises(TypeError, match="DAYS"):
         FluentPacks(tmp_path).say("en", "listed", {"days": ["monday"]})
+
+
+@pytest.mark.parametrize(
+    ("reply", "ru", "en"),
+    [
+        (
+            MusicPlaying(title="Under Pressure", artists=("Queen", "David Bowie")),
+            "Включил: Queen и David Bowie, «Under Pressure».",
+            "Playing Under Pressure by Queen and David Bowie.",
+        ),
+        (
+            NowPlaying(
+                title="One", artists=("Metallica",), album="…And Justice for All", paused=True
+            ),
+            "Metallica, «One», на паузе.",
+            "One by Metallica, paused.",
+        ),
+        (MusicVolume(level=21), "Громкость 21 процент.", "Volume 21 percent."),
+        (MusicVolume(level=100), "Громкость 100 процентов.", "Volume 100 percent."),
+        (
+            MusicFailed(failure=MusicFailure.NO_SPEAKER),
+            "Колонка для музыки выключена.",
+            "The music speaker is off.",
+        ),
+        (
+            MusicFailed(failure=MusicFailure.UNREACHABLE),
+            "Музыка сейчас не отвечает.",
+            "Music isn't answering right now.",
+        ),
+    ],
+)
+def test_music_is_said_by_its_artists_and_title(reply: Reply, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)

@@ -99,3 +99,15 @@ pink = ["pink"]
 warm = ["warm"]
 neutral = ["white", "neutral"]
 cold = ["cold", "cool"]
+
+[music]
+next = ["next", "skip"]
+previous = ["previous", "back"]
+
+[music.volume]
+said = ["volume"]  # before a number: "volume 30"
+percent = ["percent"]  # after one: "30 percent"
+full = ["full volume", "maximum", "loudest"]
+least = ["minimum", "quietest"]
+up = ["louder", "turn it up", "turn up", "volume up"]
+down = ["quieter", "softer", "turn it down", "turn down", "volume down"]

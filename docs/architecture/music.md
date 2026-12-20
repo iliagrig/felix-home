@@ -165,7 +165,11 @@ The skill reaches the service through `ctx.music`, bound to the caller's node as
 ```python
 @plugin.command(examples=["включи музыку", "продолжи", "play some music"])
 async def resume(ctx: Context) -> MusicPlaying | MusicFailed:
-    return MusicPlaying(playing=await ctx.music.play())
+    try:
+        now = await ctx.music.play()
+    except MusicError as error:
+        return MusicFailed(failure=error.failure)
+    return MusicPlaying(title=now.title, artists=now.artists)
 
 
 @plugin.command()  # no examples: the agent's, with a name it knows in any spelling
@@ -177,8 +181,8 @@ async def play(args: MusicRequest, ctx: Context) -> MusicPlaying | MusicFailed: 
 | `music.resume` | «включи музыку», «продолжи», "play some music" | Resumes; nothing to resume: the liked songs |
 | `music.play` | None: the agent's | A track, artist, album or playlist by name |
 | `music.pause` | «пауза», «выключи музыку», "pause" | |
-| `music.skip` | «дальше», «следующий трек», «предыдущий трек», "next song" | One command: the direction is parsed, as on and off are |
-| `music.volume` | «громче», «тише», «громкость 30 процентов», "louder" | A `VolumeChange`, `"format": "volume"`: a level, or a step of 10, as `Brightness` reads them |
+| `music.skip` | «дальше», «следующий трек», «предыдущий трек», "next song" | One command: the direction is parsed, as on and off are; unsaid, the next |
+| `music.volume` | «громче», «тише», «громкость 30 процентов», "louder" | A `VolumeChange`, `"format": "volume"`: a level, or a step of 10, as `Brightness` reads them. «на минимум» is 10: quiet, not silent |
 | `music.playing` | «что играет», «что за песня», "what's playing" | |
 
 ## Decisions

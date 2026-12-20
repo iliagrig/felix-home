@@ -115,6 +115,22 @@ which_device = Nothing's on. Which light?
 device_unreachable = { $name } isn't answering.
 devices_offline = I can't reach the devices at home right now.
 no_devices = I found no such devices.
+music_playing = Playing { $title } by { NAMES($artists) }.
+music_paused = Paused.
+music_volume = Volume { $level } percent.
+now_playing = { $title } by { NAMES($artists) }{ $paused ->
+        [true] , paused
+       *[false] {""}
+    }.
+nothing_playing = Nothing's playing.
+music_failed = { $failure ->
+        [not_linked] Music isn't set up.
+        [relink] Music needs linking again.
+        [no_speaker] The music speaker is off.
+        [not_found] I found nothing like that.
+        [premium] This account doesn't let me control music.
+       *[unreachable] Music isn't answering right now.
+    }
 
 ## For EXPRESSION: $a and $b as said
 
