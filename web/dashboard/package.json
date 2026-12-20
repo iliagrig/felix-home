@@ -5,9 +5,10 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "check": "tsc --noEmit && vitest run",
-    "build": "vite build"
+    "gen": "json2ts --input src/protocol/admin.schema.json --output src/protocol/admin.ts --bannerComment \"// Generated from felix-protocol by pnpm gen: don't edit.\" --additionalProperties false",
+    "dev": "pnpm gen && vite",
+    "check": "pnpm gen && tsc --noEmit && vitest run",
+    "build": "pnpm gen && vite build"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "5.3.1",
@@ -20,6 +21,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "jsdom": "31.3.0",
+    "json-schema-to-typescript": "16.0.0",
     "typescript": "7.1.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"

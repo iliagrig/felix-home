@@ -1,0 +1,708 @@
+{
+  "$defs": {
+    "AdminReport": {
+      "discriminator": {
+        "mapping": {
+          "browsers": "#/$defs/Browsers",
+          "nodes": "#/$defs/Nodes",
+          "pairing": "#/$defs/Pairing",
+          "setup_end": "#/$defs/SetupEnd",
+          "setup_step": "#/$defs/SetupStep",
+          "setups": "#/$defs/Setups"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Setups"
+        },
+        {
+          "$ref": "#/$defs/SetupStep"
+        },
+        {
+          "$ref": "#/$defs/SetupEnd"
+        },
+        {
+          "$ref": "#/$defs/Nodes"
+        },
+        {
+          "$ref": "#/$defs/Browsers"
+        },
+        {
+          "$ref": "#/$defs/Pairing"
+        }
+      ]
+    },
+    "AdminRequest": {
+      "discriminator": {
+        "mapping": {
+          "browser_remove": "#/$defs/BrowserRemove",
+          "pair_start": "#/$defs/PairStart",
+          "setup_answer": "#/$defs/SetupAnswer",
+          "setup_cancel": "#/$defs/SetupCancel",
+          "setup_start": "#/$defs/SetupStart"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SetupStart"
+        },
+        {
+          "$ref": "#/$defs/SetupAnswer"
+        },
+        {
+          "$ref": "#/$defs/SetupCancel"
+        },
+        {
+          "$ref": "#/$defs/PairStart"
+        },
+        {
+          "$ref": "#/$defs/BrowserRemove"
+        }
+      ]
+    },
+    "BrowserInfo": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "paired": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "seen": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "you": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "paired",
+        "seen",
+        "you"
+      ],
+      "title": "BrowserInfo",
+      "type": "object"
+    },
+    "BrowserRemove": {
+      "description": "Revoke a paired browser: the hub drops its connections at once.",
+      "properties": {
+        "type": {
+          "const": "browser_remove",
+          "default": "browser_remove",
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "BrowserRemove",
+      "type": "object"
+    },
+    "Browsers": {
+      "description": "The paired browsers. Sent as an admin connects and on each change.",
+      "properties": {
+        "type": {
+          "const": "browsers",
+          "default": "browsers",
+          "type": "string"
+        },
+        "browsers": {
+          "items": {
+            "$ref": "#/$defs/BrowserInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "browsers"
+      ],
+      "title": "Browsers",
+      "type": "object"
+    },
+    "FlowId": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "NodeInfo": {
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/NodeName"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "online",
+        "since"
+      ],
+      "title": "NodeInfo",
+      "type": "object"
+    },
+    "NodeName": {
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "type": "string"
+    },
+    "Nodes": {
+      "description": "Every node the hub knows: joined or connected. Sent as an admin connects and on each\nchange.",
+      "properties": {
+        "type": {
+          "const": "nodes",
+          "default": "nodes",
+          "type": "string"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/NodeInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "nodes"
+      ],
+      "title": "Nodes",
+      "type": "object"
+    },
+    "PairStart": {
+      "description": "Pair another browser, such as a phone: the hub answers `pairing`.",
+      "properties": {
+        "type": {
+          "const": "pair_start",
+          "default": "pair_start",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "PairStart",
+      "type": "object"
+    },
+    "Pairing": {
+      "description": "A code that pairs one browser, once, within `within` seconds. The page links it from its\nown address, `/#pair=CODE`: the hub can't know which one the browser used.",
+      "properties": {
+        "type": {
+          "const": "pairing",
+          "default": "pairing",
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "within": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "type",
+        "code",
+        "within"
+      ],
+      "title": "Pairing",
+      "type": "object"
+    },
+    "SetupAnswer": {
+      "description": "To the last `form`: a value for each of its fields. To a `login`: the query the browser\ncame back with, or `address`, the one it ended on, pasted.",
+      "properties": {
+        "type": {
+          "const": "setup_answer",
+          "default": "setup_answer",
+          "type": "string"
+        },
+        "flow": {
+          "$ref": "#/$defs/FlowId"
+        },
+        "values": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "type",
+        "flow",
+        "values"
+      ],
+      "title": "SetupAnswer",
+      "type": "object"
+    },
+    "SetupCancel": {
+      "description": "The interface gave up: the flow stops, and no `setup_end` follows.",
+      "properties": {
+        "type": {
+          "const": "setup_cancel",
+          "default": "setup_cancel",
+          "type": "string"
+        },
+        "flow": {
+          "$ref": "#/$defs/FlowId"
+        }
+      },
+      "required": [
+        "type",
+        "flow"
+      ],
+      "title": "SetupCancel",
+      "type": "object"
+    },
+    "SetupDone": {
+      "properties": {
+        "kind": {
+          "const": "done",
+          "default": "done",
+          "type": "string"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        },
+        "table": {
+          "default": [],
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "table"
+      ],
+      "title": "SetupDone",
+      "type": "object"
+    },
+    "SetupEnd": {
+      "description": "The flow is over: nothing more about it crosses.",
+      "properties": {
+        "type": {
+          "const": "setup_end",
+          "default": "setup_end",
+          "type": "string"
+        },
+        "flow": {
+          "$ref": "#/$defs/FlowId"
+        },
+        "step": {
+          "$ref": "#/$defs/SetupEndKind"
+        }
+      },
+      "required": [
+        "type",
+        "flow",
+        "step"
+      ],
+      "title": "SetupEnd",
+      "type": "object"
+    },
+    "SetupEndKind": {
+      "discriminator": {
+        "mapping": {
+          "done": "#/$defs/SetupDone",
+          "failed": "#/$defs/SetupFailed"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SetupDone"
+        },
+        {
+          "$ref": "#/$defs/SetupFailed"
+        }
+      ]
+    },
+    "SetupFailed": {
+      "properties": {
+        "kind": {
+          "const": "failed",
+          "default": "failed",
+          "type": "string"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "title": "SetupFailed",
+      "type": "object"
+    },
+    "SetupField": {
+      "description": "What a form asks.",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "type": "string"
+        },
+        "label": {
+          "$ref": "#/$defs/Text"
+        },
+        "hint": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "secret": {
+          "default": false,
+          "type": "boolean"
+        },
+        "choices": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Text"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "hint",
+        "secret",
+        "choices"
+      ],
+      "title": "SetupField",
+      "type": "object"
+    },
+    "SetupForm": {
+      "description": "Shows what to do, asks its fields, waits for `setup_answer`.",
+      "properties": {
+        "kind": {
+          "const": "form",
+          "default": "form",
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "values": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SetupValue"
+          },
+          "type": "array"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/SetupField"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "values",
+        "link",
+        "fields"
+      ],
+      "title": "SetupForm",
+      "type": "object"
+    },
+    "SetupInfo": {
+      "properties": {
+        "plugin": {
+          "type": "string"
+        },
+        "node": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "online": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "plugin",
+        "node",
+        "status",
+        "online"
+      ],
+      "title": "SetupInfo",
+      "type": "object"
+    },
+    "SetupStart": {
+      "properties": {
+        "type": {
+          "const": "setup_start",
+          "default": "setup_start",
+          "type": "string"
+        },
+        "flow": {
+          "$ref": "#/$defs/FlowId"
+        },
+        "plugin": {
+          "type": "string"
+        },
+        "node": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "type",
+        "flow",
+        "plugin",
+        "node"
+      ],
+      "title": "SetupStart",
+      "type": "object"
+    },
+    "SetupStep": {
+      "properties": {
+        "type": {
+          "const": "setup_step",
+          "default": "setup_step",
+          "type": "string"
+        },
+        "flow": {
+          "$ref": "#/$defs/FlowId"
+        },
+        "step": {
+          "$ref": "#/$defs/SetupStepKind"
+        }
+      },
+      "required": [
+        "type",
+        "flow",
+        "step"
+      ],
+      "title": "SetupStep",
+      "type": "object"
+    },
+    "SetupStepKind": {
+      "discriminator": {
+        "mapping": {
+          "form": "#/$defs/SetupForm",
+          "wait": "#/$defs/SetupWait"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SetupForm"
+        },
+        {
+          "$ref": "#/$defs/SetupWait"
+        }
+      ]
+    },
+    "SetupValue": {
+      "description": "A value the person copies elsewhere, such as a redirect URI into a vendor's dashboard.",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/Text"
+        },
+        "value": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "title": "SetupValue",
+      "type": "object"
+    },
+    "SetupWait": {
+      "description": "Shows what to do while the plugin waits for it: a scan, a login, a search.",
+      "properties": {
+        "kind": {
+          "const": "wait",
+          "default": "wait",
+          "type": "string"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        },
+        "qr": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "within": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "login": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "qr",
+        "link",
+        "within",
+        "login"
+      ],
+      "title": "SetupWait",
+      "type": "object"
+    },
+    "Setups": {
+      "description": "The plugins a role can set up: from a node after `hello` and after each flow; from the hub\nto an admin as it connects, for every role.",
+      "properties": {
+        "type": {
+          "const": "setups",
+          "default": "setups",
+          "type": "string"
+        },
+        "setups": {
+          "items": {
+            "$ref": "#/$defs/SetupInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "type",
+        "setups"
+      ],
+      "title": "Setups",
+      "type": "object"
+    },
+    "Text": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "description": "Both directions of `ADMIN_SUBPROTOCOL`, for its JSON Schema: never sent itself.",
+  "properties": {
+    "report": {
+      "$ref": "#/$defs/AdminReport"
+    },
+    "request": {
+      "$ref": "#/$defs/AdminRequest"
+    }
+  },
+  "required": [
+    "report",
+    "request"
+  ],
+  "title": "AdminChannel",
+  "type": "object"
+}

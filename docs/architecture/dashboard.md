@@ -89,12 +89,14 @@ New messages on `felix.admin.v1`, in `felix-protocol`:
 hub → admin  {"type": "nodes", "nodes": [{"name": "kitchen", "online": false, "since": "2026-12-20T13:05:00Z"}]}
 hub → admin  {"type": "browsers", "browsers": [{"id": 3, "name": "Safari on macOS", "seen": "…", "you": true}]}
 admin → hub  {"type": "pair_start"}
-hub → admin  {"type": "pairing", "link": "https://felix.example.com/#pair=4F9A-2KQX", "within": 600}
+hub → admin  {"type": "pairing", "code": "4F9A-2KQX", "within": 600}
 admin → hub  {"type": "browser_remove", "id": 3}
 ```
 
 - The hub sends `nodes`, `setups` and `browsers` on connect and again on each change.
+- The page links a `pairing` code from its own address, `/#pair=4F9A-2KQX`: behind a proxy or the cloud, the hub can't know which one the browser used.
 - Setup flows are unchanged: [setup](setup.md#api).
+- The page's types are generated from `felix_protocol.admin_schema()`, the channel's JSON Schema; `uv run poe web-schema` writes it after a change, and a test fails until then.
 
 ## Decisions
 
