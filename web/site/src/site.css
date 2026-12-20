@@ -1,0 +1,546 @@
+/* The site around the house: brand.css holds the palette, house.css the rooms, cat.css the cat.
+ * Dusk everywhere; light only where Felix is. */
+:root {
+  --line: rgb(163 169 209 / 0.22);
+  font-family: var(--round);
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--milk);
+  background: var(--dusk);
+  -webkit-font-smoothing: antialiased;
+  scroll-padding-top: 24px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    scroll-behavior: smooth;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.wrap {
+  max-width: 1080px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+a {
+  color: var(--lamp);
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--lamp);
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 900;
+  letter-spacing: -0.015em;
+}
+
+h2 {
+  font-size: clamp(32px, 4.4vw, 44px);
+  line-height: 1.1;
+}
+
+h3 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+
+p {
+  margin: 0;
+}
+
+.lead {
+  max-width: 34em;
+  margin-top: 12px;
+  color: var(--haze);
+}
+
+q {
+  quotes: auto;
+}
+
+main > section {
+  padding-top: 136px;
+}
+
+/* Top and bottom */
+
+.top,
+.bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  flex-wrap: wrap;
+}
+
+.top {
+  padding-top: 28px;
+}
+
+.wordmark {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--milk);
+  text-decoration: none;
+}
+
+.top nav,
+.bottom nav {
+  display: flex;
+  gap: 24px;
+  font-weight: 700;
+}
+
+.top nav a,
+.bottom nav a {
+  color: var(--haze);
+}
+
+.top nav a:hover,
+.bottom nav a:hover {
+  color: var(--milk);
+}
+
+.bottom {
+  margin-top: 152px;
+  padding-bottom: 56px;
+}
+
+.bottom .cat-box {
+  width: 64px;
+  height: 61px;
+}
+
+/* Hero: one lit room, and the cat in it */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+  align-items: end;
+  gap: 56px;
+  padding-top: 64px;
+}
+
+.hero h1 {
+  font-size: clamp(44px, 7.2vw, 84px);
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.hero .lead {
+  margin-top: 24px;
+  font-size: 20px;
+  text-wrap: pretty;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 36px;
+}
+
+.button {
+  display: inline-block;
+  padding: 14px 28px;
+  border: 2px solid var(--ginger);
+  border-radius: 999px;
+  font-weight: 800;
+  color: var(--cocoa);
+  background: var(--ginger);
+  text-decoration: none;
+}
+
+.button:hover {
+  background: #f7ad69;
+  border-color: #f7ad69;
+}
+
+.button.ghost {
+  color: var(--milk);
+  background: none;
+  border-color: var(--line);
+}
+
+.button.ghost:hover {
+  border-color: var(--haze);
+}
+
+.cottage .rooms {
+  grid-template-columns: 1fr;
+}
+
+.cottage .room {
+  min-height: 340px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 0 6px;
+}
+
+.cottage .room .cat-box {
+  align-self: center;
+  width: 228px;
+  height: 217px;
+}
+
+/* Listen: a row lights up while Felix says its answer */
+
+.listen {
+  display: grid;
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+  gap: 24px 64px;
+  align-items: start;
+}
+
+.listen-head {
+  position: sticky;
+  top: 32px;
+}
+
+.speaker {
+  width: 150px;
+  height: 143px;
+  margin-top: 40px;
+}
+
+.exchanges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.exchange {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 20px;
+  padding: 20px;
+  border-top: 1px solid var(--line);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+
+.exchange:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.said {
+  color: var(--haze);
+}
+
+.answer {
+  grid-column: 2;
+  margin-top: 4px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.play {
+  grid-row: span 2;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--cocoa);
+  background: var(--ginger);
+  cursor: pointer;
+}
+
+.play:hover {
+  background: #f7ad69;
+}
+
+.play svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+.play .icon-stop,
+.play[aria-pressed="true"] .icon-play {
+  display: none;
+}
+
+.play[aria-pressed="true"] .icon-stop {
+  display: inline;
+}
+
+.exchange.playing {
+  color: var(--cocoa);
+  background: var(--lamp);
+}
+
+.exchange.playing .said {
+  color: var(--cocoa);
+}
+
+.exchange.playing .play {
+  color: var(--lamp);
+  background: var(--cocoa);
+}
+
+/* Why Felix: a word, then a line */
+
+.points {
+  margin: 32px 0 0;
+}
+
+.points div {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 4px 24px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.points dt {
+  font-weight: 900;
+  font-size: 20px;
+}
+
+.points dd {
+  margin: 0;
+  color: var(--haze);
+}
+
+/* How it works: the house, then what each part does */
+
+.how-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: center;
+  margin-top: 40px;
+}
+
+.how .rooms {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.how .room {
+  min-height: 210px;
+  padding: 58px 10px 0 14px;
+}
+
+.how .room-text h3 {
+  font-size: 22px;
+}
+
+.how .room .cat-box {
+  width: 72px;
+  height: 68px;
+}
+
+.rooms > :nth-child(2) {
+  --i: 1;
+}
+
+.rooms > :nth-child(3) {
+  --i: 2;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: step;
+}
+
+.steps li {
+  counter-increment: step;
+}
+
+.steps h3::before {
+  content: counter(step);
+  display: inline-block;
+  min-width: 1.4em;
+  color: var(--lamp);
+}
+
+.steps p {
+  color: var(--haze);
+}
+
+.how .steps {
+  display: grid;
+  gap: 28px;
+}
+
+.how .steps p {
+  padding-left: 1.4em;
+}
+
+/* What it does */
+
+.skills {
+  list-style: none;
+  margin: 32px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 48px;
+}
+
+.skills li {
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.skills small {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--haze);
+}
+
+.skills q {
+  color: var(--haze);
+}
+
+/* Start */
+
+.start .steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 40px;
+  margin-top: 40px;
+}
+
+.start .steps li {
+  padding-top: 20px;
+  border-top: 3px solid var(--roof);
+}
+
+.start .steps h3 {
+  font-size: 24px;
+}
+
+.start .steps h3::before {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 56px;
+  line-height: 1;
+}
+
+.start .steps p {
+  margin: 10px 0 14px;
+}
+
+.guide {
+  font-weight: 800;
+}
+
+/* Narrow screens: one column */
+
+@media (max-width: 860px) {
+  .hero,
+  .listen,
+  .how-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    gap: 48px;
+    padding-top: 40px;
+  }
+
+  .cottage {
+    max-width: 420px;
+  }
+
+  .listen-head {
+    position: static;
+  }
+
+  .speaker {
+    width: 96px;
+    height: 91px;
+    margin-top: 20px;
+  }
+
+  .how-grid {
+    gap: 40px;
+  }
+
+  .start .steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+@media (max-width: 600px) {
+  :root {
+    font-size: 17px;
+  }
+
+  main > section {
+    padding-top: 104px;
+  }
+
+  .points div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .skills {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exchange {
+    padding: 16px 12px;
+    column-gap: 14px;
+  }
+
+  .answer {
+    font-size: 19px;
+  }
+
+  .how .rooms {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .how .room {
+    min-height: 170px;
+    padding: 50px 6px 0 10px;
+  }
+
+  .how .room-text h3 {
+    font-size: 17px;
+  }
+
+  .how .room-text p {
+    font-size: 14px;
+  }
+
+  .how .room .cat-box {
+    width: 56px;
+    height: 53px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exchange {
+    transition: none;
+  }
+}

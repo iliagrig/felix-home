@@ -1,0 +1,47 @@
+---
+import { type Exchange, type Lang, strings } from "../content"
+import Cat from "./Cat.astro"
+
+interface Props {
+  lang: Lang
+  heard: (Exchange & { lang: Lang })[]
+}
+
+const { lang, heard } = Astro.props
+const t = strings[lang].listen
+---
+
+<section class="listen wrap" id="listen">
+  <div class="listen-head">
+    <h2>{t.title}</h2>
+    <p class="lead">{t.lead}</p>
+    <Cat mood="idle" class="speaker" />
+  </div>
+  <ul class="exchanges">
+    {
+      heard.map((exchange) => (
+        <li class="exchange" lang={exchange.lang === lang ? undefined : exchange.lang}>
+          <button
+            class="play"
+            type="button"
+            aria-pressed="false"
+            aria-label={t.play}
+            aria-describedby={`said-${exchange.lang}-${exchange.id}`}
+            data-src={`/voice/${exchange.lang}/${exchange.id}.mp3`}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="icon-play" d="M8 5.5v13l11-6.5z" />
+              <path class="icon-stop" d="M7 7h10v10H7z" />
+            </svg>
+          </button>
+          <q class="said" id={`said-${exchange.lang}-${exchange.id}`}>{exchange.say}</q>
+          <p class="answer">{exchange.answer}</p>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<script>
+  import "../player"
+</script>

@@ -1,0 +1,25 @@
+{
+  "name": "@felix/site",
+  "private": true,
+  "description": "The landing site at felixhome.iliagrig.com: docs/architecture/site.md",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/links.ts",
+    "voice": "node scripts/voice.ts"
+  },
+  "dependencies": {
+    "@felix/brand": "workspace:*",
+    "astro": "7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3"
+  }
+}

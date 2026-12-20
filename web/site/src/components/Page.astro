@@ -1,0 +1,176 @@
+---
+import "@felix/brand/brand.css"
+import "@felix/brand/cat.css"
+import "@felix/brand/house.css"
+import "../site.css"
+import icon from "@felix/brand/cat.svg?url"
+import { exchanges, home, type Lang, REPO, strings } from "../content"
+import Cat from "./Cat.astro"
+import Listen from "./Listen.astro"
+
+interface Props {
+  lang: Lang
+}
+
+const { lang } = Astro.props
+const other: Lang = lang === "en" ? "ru" : "en"
+const t = strings[lang]
+// Felix answers in the language it's asked in: one line in the other language shows it.
+const heard = [
+  ...exchanges[lang].filter((exchange) => exchange.id !== "weather").map((e) => ({ ...e, lang })),
+  ...exchanges[other]
+    .filter((exchange) => exchange.id === "weather")
+    .map((e) => ({ ...e, lang: other })),
+]
+const site = Astro.site
+const url = (path: string) => new URL(path, site).href
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#1e2547" />
+    <link rel="icon" href={icon} type="image/svg+xml" />
+    <link rel="canonical" href={url(home[lang])} />
+    <link rel="alternate" hreflang="en" href={url(home.en)} />
+    <link rel="alternate" hreflang="ru" href={url(home.ru)} />
+    <link rel="alternate" hreflang="x-default" href={url(home.en)} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:url" content={url(home[lang])} />
+    <meta property="og:locale" content={lang === "en" ? "en_US" : "ru_RU"} />
+    {lang === "en" && <script is:inline src="/lang.js" />}
+  </head>
+  <body>
+    <header class="top wrap">
+      <a class="wordmark" href={home[lang]}>Felix Home</a>
+      <nav>
+        <a href={REPO}>GitHub</a>
+        <a href={home[other]} hreflang={other} lang={other} data-lang={other}>{strings[other].language}</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero wrap">
+        <div class="pitch">
+          <h1>{t.hero.title}</h1>
+          <p class="lead">{t.hero.lead}</p>
+          <p class="actions">
+            <a class="button" href="#start">{t.hero.start}</a>
+            <a class="button ghost" href={REPO}>GitHub</a>
+          </p>
+        </div>
+        <div class="house cottage" aria-hidden="true">
+          <div class="roof"></div>
+          <div class="rooms">
+            <div class="room lit">
+              <span class="lamp"></span>
+              <Cat mood="idle" class="hero-cat" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <Listen lang={lang} heard={heard} />
+
+      <section class="why wrap" id="why">
+        <h2>{t.why.title}</h2>
+        <dl class="points">
+          {
+            t.why.points.map((point) => (
+              <div>
+                <dt>{point.name}</dt>
+                <dd>{point.text}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </section>
+
+      <section class="how wrap" id="how">
+        <h2>{t.how.title}</h2>
+        <div class="how-grid">
+          <div class="house" aria-hidden="true">
+            <div class="roof"></div>
+            <ul class="rooms">
+              {
+                t.how.rooms.map((room) => (
+                  <li class:list={["room", { lit: room.lit }]}>
+                    <span class="lamp" />
+                    <div class="room-text">
+                      <h3>{room.name}</h3>
+                      <p>{room.presence}</p>
+                    </div>
+                    <Cat mood={room.lit ? "idle" : "sleep"} />
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+          <ol class="steps">
+            {
+              t.how.steps.map((step) => (
+                <li>
+                  <h3>{step.name}</h3>
+                  <p>{step.text}</p>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </section>
+
+      <section class="does wrap" id="does">
+        <h2>{t.does.title}</h2>
+        <ul class="skills">
+          {
+            t.does.skills.map((skill) => (
+              <li>
+                <h3>
+                  {skill.name}
+                  {skill.via && <small>{skill.via}</small>}
+                </h3>
+                <q>{skill.say}</q>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section class="start wrap" id="start">
+        <h2>{t.start.title}</h2>
+        <p class="lead">{t.start.lead}</p>
+        <ol class="steps">
+          {
+            t.start.steps.map((step) => (
+              <li>
+                <h3>{step.name}</h3>
+                <p>{step.text}</p>
+                <a class="guide" href={step.href}>{step.link}</a>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+    </main>
+
+    <footer class="bottom wrap">
+      <Cat mood="sleep" />
+      <nav>
+        <a href={REPO}>GitHub</a>
+        <a href={`${REPO}/blob/main/LICENSE`}>AGPL-3.0</a>
+        <a href={home[other]} hreflang={other} lang={other} data-lang={other}>{strings[other].language}</a>
+      </nav>
+    </footer>
+
+    <script>
+      import "../page"
+    </script>
+  </body>
+</html>

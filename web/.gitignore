@@ -1,2 +1,4 @@
 node_modules/
 dashboard/src/protocol/admin.ts
+site/.astro/
+site/dist/

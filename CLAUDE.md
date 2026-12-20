@@ -19,7 +19,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run poe evals-stt` | Speech evals on FLEURS: needs keys, costs provider minutes |
 | `uv run poe evals-agent` | Agent evals on the installed skills: needs keys, costs cents |
 | `uv run poe fmt` | Format and autofix |
-| `uv run poe web` | Build the dashboard, which `felix hub` then serves: needs Node |
+| `uv run poe web` | Build the dashboard, which `felix hub` then serves, and the site: needs Node |
 | `uv run felix hub` | Run the hub: nodes connect to it and Felix answers them |
 | `uv run felix-node` | With the hub running, talk to Felix aloud: say «Феликс» or press Enter, then speak; a pause ends the phrase |
 | `uv run felix chat` | Talk to Felix in text, one phrase per line |
