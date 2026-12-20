@@ -112,7 +112,7 @@ Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.
 | Intents | Multilingual embeddings on [fastembed](plugins/embedding/fastembed) | Hub |
 | Agent | [Claude](plugins/llm/anthropic) Haiku 5.5 | Cloud |
 | Text to speech | [ElevenLabs](plugins/tts/elevenlabs) | Cloud |
-| Skills | [Clock](plugins/skill/clock), [timers](plugins/skill/timers), [alarms](plugins/skill/alarms), [weather](plugins/skill/weather), [calculator](plugins/skill/calculator), [devices](plugins/skill/devices) | Hub |
+| Skills | [Clock](plugins/skill/clock), [timers](plugins/skill/timers), [alarms](plugins/skill/alarms), [weather](plugins/skill/weather), [calculator](plugins/skill/calculator), [devices](plugins/skill/devices), [music](plugins/skill/music) | Hub |
 | Devices | [Tuya and Smart Life](plugins/device/tuya): the home network, the cloud as fallback | Node at home |
 
 ## Roadmap

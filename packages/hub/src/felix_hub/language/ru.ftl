@@ -127,6 +127,26 @@ which_device = Ничего не горит. Какой свет?
 device_unreachable = { $name } не отвечает.
 devices_offline = Устройства дома сейчас недоступны.
 no_devices = Не нашёл таких устройств.
+music_playing = Включил: { NAMES($artists) }, «{ $title }».
+music_paused = Поставил на паузу.
+music_volume = Громкость { $level } { $level ->
+        [one] процент
+        [few] процента
+       *[many] процентов
+    }.
+now_playing = { NAMES($artists) }, «{ $title }»{ $paused ->
+        [true] , на паузе
+       *[false] {""}
+    }.
+nothing_playing = Сейчас ничего не играет.
+music_failed = { $failure ->
+        [not_linked] Музыка не подключена.
+        [relink] Музыку надо подключить заново.
+        [no_speaker] Колонка для музыки выключена.
+        [not_found] Не нашёл такого.
+        [premium] Этот аккаунт не даёт управлять музыкой.
+       *[unreachable] Музыка сейчас не отвечает.
+    }
 
 ## For EXPRESSION: $a and $b as said
 

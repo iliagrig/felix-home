@@ -16,7 +16,6 @@ none = [
     "when does the train to London leave",
     "what time does the store close",
     "wake me up in an hour",
-    "play some music",
     "how old are you",
     "tell me a joke",
     "what is the capital of France",
@@ -30,6 +29,10 @@ none = [
     "close the window",
     "turn on the heater",
     "how much is an umbrella",
+    "play Metallica",
+    "play the album Abbey Road",
+    "put on some Beatles",
+    "play my running playlist",
 ]
 
 "timers.left" = [
@@ -45,6 +48,27 @@ none = [
     "which alarms are set",
     "when is my alarm",
     "show my alarms",
+]
+
+
+"music.resume" = [
+    "play some music",
+    "put on some music",
+    "resume playback",
+    "continue the music",
+]
+
+"music.pause" = [
+    "pause the music",
+    "pause it",
+    "stop playing",
+]
+
+"music.playing" = [
+    "what's playing",
+    "what song is this",
+    "what is this song called",
+    "who's singing",
 ]
 
 ["alarms.set"]
@@ -156,3 +180,17 @@ none = [
 "dim the lights in the office" = { target = { kind = "light", room = "Office" }, brightness = { step = -0.25 } }
 "make the light warm white" = { target = { kind = "light" }, colour = { white = 0.0 } }
 "make the desk lamp brighter" = { target = { device = "Desk lamp" }, brightness = { step = 0.25 } }
+
+["music.skip"]  # phrase = its arguments
+"next song" = { by = 1 }
+"skip this track" = { by = 1 }
+"play the next one" = { by = 1 }
+"previous song" = { by = -1 }
+"go back a track" = { by = -1 }
+
+["music.volume"]  # phrase = its arguments
+"louder" = { volume = { step = 10 } }
+"quieter please" = { volume = { step = -10 } }
+"turn up the volume" = { volume = { step = 10 } }
+"set the volume to 30 percent" = { volume = { level = 30 } }
+"full volume" = { volume = { level = 100 } }
