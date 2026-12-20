@@ -78,7 +78,7 @@ HTTP on the hub's port, GET only:
 
 | Path | Answers |
 |---|---|
-| `/`, `/assets/*` | The page. `index.html` never cached; assets named by their hash, cached for a year, brotli when asked |
+| `/`, `/assets/*` | The page. `index.html` never cached; assets named by their hash, cached for a year; text gzipped when asked |
 | `/pair` | A fresh browser code in `X-Felix-Pair`: 204 and the cookie. Anything else: 401 |
 | `/setup/callback` | As before: [setup](setup.md#a-login-in-the-browser) |
 | A WebSocket upgrade | `felix.v1` for nodes; `felix.admin.v1` for the local token or a paired browser's cookie |

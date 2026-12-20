@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs the hub's image locked down, as compose.yaml does, and checks a node joins by invite,
-# connects with its token, and that a node without one is refused.
+# connects with its token, that a node without one is refused, and that the dashboard's page
+# comes from the same port.
 # Usage: deploy/docker/smoke-test.sh IMAGE
 set -euo pipefail
 
@@ -69,6 +70,13 @@ async def main(code):
 
 asyncio.run(main(sys.argv[1]))
 ' "$code"
+
+# A browser gets the dashboard's page from the same port.
+docker run --rm --network host --entrypoint python "$image" -c '
+from urllib.request import urlopen
+
+assert b"<div id=\"root\">" in urlopen("http://127.0.0.1:8765/").read(), "no dashboard"
+' || fail "no dashboard's page"
 
 docker stop --time 5 "$name" >/dev/null
 for line in "smoke joined" "smoke connected" "smoke disconnected" "refused"; do

@@ -12,3 +12,6 @@ dist/
 .env
 .DS_Store
 .claude/settings.local.json
+
+# Built by uv run poe web, served by the hub: web/dashboard
+packages/hub/src/felix_hub/dashboard/

@@ -1,0 +1,27 @@
+{
+  "name": "@felix/dashboard",
+  "private": true,
+  "description": "Felix in a browser, served by the hub: docs/architecture/dashboard.md",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit && vitest run",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "5.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "jsdom": "31.3.0",
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

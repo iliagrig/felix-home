@@ -1,0 +1,18 @@
+{
+  "name": "felix-web",
+  "private": true,
+  "description": "Felix Home's web: the dashboard the hub serves. Layout: docs/architecture/repository.md",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "biome ci . && pnpm -r check",
+    "fmt": "biome check --write .",
+    "build": "pnpm -r build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11"
+  }
+}

@@ -5,5 +5,8 @@
 !.python-version
 !packages/
 !plugins/
+!web/
+**/node_modules
+packages/hub/src/felix_hub/dashboard
 **/__pycache__
 **/tests

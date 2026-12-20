@@ -1,7 +1,8 @@
 """Nodes connect here: their phrases come in, the answers' and announcements' audio goes out.
-Admin interfaces connect here too, to set plugins up.
+Admin interfaces connect here too, to set plugins up, and browsers get the dashboard's page.
 
-See docs/architecture/node.md#protocol and docs/architecture/setup.md.
+See docs/architecture/node.md#protocol, docs/architecture/setup.md and
+docs/architecture/dashboard.md.
 """
 
 import asyncio
@@ -23,6 +24,7 @@ from websockets.frames import CloseCode
 from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
+from felix_hub.adapters.dashboard_files import DashboardFiles
 from felix_hub.application.access import (
     Access,
     Admission,
@@ -101,21 +103,23 @@ class ProtocolError(Exception):
 
 
 class NodeServer:
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - the voice, access, then the hub's parts it serves
         self,
         voice: Voice,
         access: Access,
         home: Registry | None = None,
         setup: SetupRelay | None = None,
         music: HubMusic | None = None,
+        pages: DashboardFiles | None = None,
     ) -> None:
         """`home` learns the devices of nodes that reach some; `setup` relays setup flows;
-        `music` plays lower on a node while it talks."""
+        `music` plays lower on a node while it talks; `pages` are the dashboard's."""
         self._voice = voice
         self._access = access
         self._home = home or Registry()
         self._setup = setup or SetupRelay()
         self._music = music or HubMusic()
+        self._pages = pages or DashboardFiles()
         self._nodes: dict[str, ServerConnection] = {}
         self._sessions: dict[str, _Session] = {}
         self._arrived = asyncio.Condition()
@@ -188,12 +192,15 @@ class NodeServer:
 
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
         """Turns a node away before the WebSocket opens unless its token admits it; an admin,
-        unless it shows the local token. Answers a browser back from a login."""
+        unless it shows the local token. Answers a browser back from a login, and serves the
+        dashboard's page."""
         path = urlsplit(request.path)
         if path.path == CALLBACK_PATH:
             if self._setup.callback(dict(parse_qsl(path.query))):
                 return connection.respond(HTTPStatus.OK, "Done: back to Felix.\n")
             return connection.respond(HTTPStatus.NOT_FOUND, "No login waits for this.\n")
+        if not _upgrading(request.headers):
+            return self._pages.response(path.path, request.headers)
         token = _token(request.headers)
         admission = self._access.admit(token)
         if _offers(request.headers) == {ADMIN_SUBPROTOCOL} and admission != OnThisMachine():
@@ -729,6 +736,11 @@ def _token(headers: Headers) -> str | None:
     if scheme.lower() != "bearer":
         return None
     return token.strip() or None
+
+
+def _upgrading(headers: Headers) -> bool:
+    """A WebSocket's handshake, not a page's request."""
+    return headers.get("Upgrade", "").lower() == "websocket"
 
 
 def _offers_ours(headers: Headers) -> bool:
