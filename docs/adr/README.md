@@ -22,6 +22,8 @@
 | [0018](0018-devices-behind-one-port-on-the-role-that-reaches-them.md) | Devices behind one port, on the role that reaches them | Proposed |
 | [0019](0019-setup-flows-plugins-describe-steps-the-hub-drives-them.md) | Setup flows: plugins describe the steps, the hub drives them | Proposed |
 | [0020](0020-music-one-skill-over-a-service-port.md) | Music: one skill over a service port, Spotify through its Web API | Proposed |
+| [0021](0021-remote-access-hubs-dial-felix-cloud-which-passes-tls-through.md) | Remote access: hubs dial Felix Cloud, which passes TLS through | Proposed |
+| [0022](0022-web-in-typescript-react-and-vite-beside-uv.md) | Web in TypeScript: React and Vite, beside the uv workspace | Proposed |
 
 ## Rules
 

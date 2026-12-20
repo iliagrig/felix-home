@@ -25,6 +25,9 @@ felix-home/
 │   ├── music/                # spotify
 │   ├── notify/               # phone push, messengers
 │   └── media/                # mpv
+├── web/                      # TypeScript, one pnpm workspace
+│   ├── dashboard/            # Felix in a browser: React + Vite, built into felix-hub
+│   └── site/                 # the landing site: Astro, static
 ├── training/                 # tools that make our models, Apache-2.0, each its own uv project
 │   └── wakeword/             # wake words: rate, bake, train, calibrate
 ├── deploy/

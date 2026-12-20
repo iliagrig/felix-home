@@ -126,6 +126,7 @@ Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.
 - [ ] Devices: lights and plugs
 - [ ] Music
 - [ ] Local providers, to run offline
+- [ ] [Dashboard](docs/architecture/dashboard.md) in the browser, from anywhere through [Felix Cloud](docs/architecture/cloud.md)
 
 ## Develop
 

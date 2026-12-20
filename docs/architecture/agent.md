@@ -305,7 +305,7 @@ class Assistant:
     ) -> Answer: ...  # joins actor.node's conversation
 ```
 
-The agent's events, for chat, voice and later the admin panel, as 0006 says:
+The agent's events, for chat, voice and later the [dashboard](dashboard.md), as 0006 says:
 
 ```python
 type AgentEvent = TextDelta | ToolStarted | ToolFinished | Done

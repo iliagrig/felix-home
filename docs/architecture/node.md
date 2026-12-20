@@ -271,7 +271,7 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 | Wire format | JSON with base64 audio · JSON plus binary frames · a second connection for audio | JSON plus binary frames: base64 adds a third; a second connection doubles setup and reconnects. Refines [0007](../adr/0007-plugins-in-any-language.md) |
 | Audio codec | PCM · Opus | PCM: no codec on the Pi, and 256 kbit/s is little for home internet. Opus if the measured link needs it |
 | Protocol version | A field in `hello` · a WebSocket subprotocol | Subprotocol `felix.v1`: the handshake refuses a mismatch and any other WebSocket client before a message is read |
-| WebSocket library | websockets · aiohttp · an ASGI server | websockets (BSD-3-Clause): Gladia's plugin already uses it, it serves and connects, and its client reconnects with backoff. Compression off: deflate costs CPU and barely shrinks audio. An ASGI server comes with the admin panel |
+| WebSocket library | websockets · aiohttp · an ASGI server | websockets (BSD-3-Clause): Gladia's plugin already uses it, it serves and connects, and its client reconnects with backoff. Compression off: deflate costs CPU and barely shrinks audio. The [dashboard](dashboard.md#decisions) is served by websockets too |
 | Where the phrase ends | Node · hub | Node: the mic and VAD are there, as [0005](../adr/0005-streaming-voice-pipeline.md) says |
 | What the hub sends back | Text, language and audio · audio and the end of the turn | Audio and the end of the turn: a speaker doesn't read. A node with a screen will declare `text` |
 | Who opens a follow-up | The node, after every answer · the hub, through `turn_end` | The hub: it knows whether the answer was spoken and whether an agent runs to judge a follow-up |
@@ -317,7 +317,7 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 
 ## Out of scope
 
-- Joining from the admin panel, by a QR code or a code Felix says aloud: with the panel.
+- Joining from the [dashboard](dashboard.md#slices) by a QR code: slice 4. By a code Felix says aloud: later.
 - What each node may do: with users and permissions.
 - TLS in the hub, for a setup without a proxy: when one needs it.
 - Wake word: [its own doc](wakeword.md).
