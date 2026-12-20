@@ -24,6 +24,7 @@ from felix_runtime.devices import start_drivers
 from felix_runtime.files import default_path, read_env, read_file, shown
 from felix_runtime.logs import to_stderr
 from felix_runtime.plugins import ENTRY_POINT_GROUP, StartupError, load_plugins
+from felix_runtime.setup import SetupRunner
 from felix_runtime.state import (
     LOCAL_HUB,
     HubKey,
@@ -110,15 +111,30 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
     drivers, failed = start_drivers(plugins, config)
     without += [f"{name} is off: {reason}" for name, reason in failed.items()]
     _warn(config, *without)
-    capabilities = AUDIO | ({Capability.DEVICES} if drivers else set())
+
+    async def started_anew(name: str) -> None:
+        """After its setup: the hub hears what it reaches now."""
+        if (why := drivers.restart(name)) is not None:
+            _warn(config, f"{name} is off: {why}")
+        await link.refresh()
+
+    setup = SetupRunner(plugins, config, node=config.node.name, after=started_anew)
+    capabilities = (
+        AUDIO
+        | ({Capability.DEVICES} if drivers.enabled else set())
+        | ({Capability.SETUP} if setup else set())
+    )
     hello = Hello(node=config.node.name, capabilities=capabilities, room=config.node.room)
     speaker = audio.Speaker()
-    devices = drivers or None
+    devices = drivers if drivers.enabled else None
+    flows = setup or None
     if joined := read_key(directory() / JOINED_HUB):
-        link = HubLink(lambda: joined, hello, joined=True, speaker=speaker, devices=devices)
+        link = HubLink(
+            lambda: joined, hello, joined=True, speaker=speaker, devices=devices, setup=flows
+        )
     else:
         find = lambda: read_key(directory() / LOCAL_HUB)  # noqa: E731 - read at each attempt
-        link = HubLink(find, hello, speaker=speaker, devices=devices)
+        link = HubLink(find, hello, speaker=speaker, devices=devices, setup=flows)
     listener = Listener(vad, pause=config.voice.pause)
     waker = Waker(detector) if detector else None
     linking = asyncio.create_task(link.run())

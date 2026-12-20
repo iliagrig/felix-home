@@ -1,6 +1,7 @@
 """Nodes connect here: their phrases come in, the answers' and announcements' audio goes out.
+Admin interfaces connect here too, to set plugins up.
 
-See docs/architecture/node.md#protocol.
+See docs/architecture/node.md#protocol and docs/architecture/setup.md.
 """
 
 import asyncio
@@ -21,11 +22,20 @@ from websockets.frames import CloseCode
 from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
-from felix_hub.application.access import Access, Admission, AsNode, Invited, InviteGoneError
+from felix_hub.application.access import (
+    Access,
+    Admission,
+    AsNode,
+    Invited,
+    InviteGoneError,
+    OnThisMachine,
+)
 from felix_hub.application.assistant import Answer
 from felix_hub.application.home import Registry
+from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice, VoiceError, addressed, named
 from felix_protocol import (
+    ADMIN_SUBPROTOCOL,
     LARGEST_FRAME,
     LONGEST_PHRASE,
     SAMPLE_RATE,
@@ -44,6 +54,13 @@ from felix_protocol import (
     PhraseEnd,
     PhraseStart,
     SetDevice,
+    SetupAnswer,
+    SetupCancel,
+    SetupEnd,
+    SetupRequest,
+    Setups,
+    SetupStart,
+    SetupStep,
     Speak,
     TurnEnd,
     Wake,
@@ -67,6 +84,7 @@ LISTEN: Final = 8.0
 """Seconds a node hears the room once an answer has played: speech within them is a follow-up."""
 
 _messages: Final = TypeAdapter[NodeMessage](NodeMessage)
+_requests: Final = TypeAdapter[SetupRequest](SetupRequest)
 _ANSWERS: Final = {"device_set": "set_device", "device_got": "get_device"}
 """What each answer answers."""
 
@@ -76,11 +94,18 @@ class ProtocolError(Exception):
 
 
 class NodeServer:
-    def __init__(self, voice: Voice, access: Access, home: Registry | None = None) -> None:
-        """`home` learns the devices of nodes that reach some."""
+    def __init__(
+        self,
+        voice: Voice,
+        access: Access,
+        home: Registry | None = None,
+        setup: SetupRelay | None = None,
+    ) -> None:
+        """`home` learns the devices of nodes that reach some; `setup` relays setup flows."""
         self._voice = voice
         self._access = access
         self._home = home or Registry()
+        self._setup = setup or SetupRelay()
         self._nodes: dict[str, ServerConnection] = {}
         self._sessions: dict[str, _Session] = {}
         self._arrived = asyncio.Condition()
@@ -99,7 +124,7 @@ class NodeServer:
             host,
             port,
             process_request=self._admit,
-            subprotocols=[Subprotocol(SUBPROTOCOL)],
+            subprotocols=[Subprotocol(SUBPROTOCOL), Subprotocol(ADMIN_SUBPROTOCOL)],
             compression=None,
             ping_interval=PING_EVERY,
             ping_timeout=PING_EVERY,
@@ -152,9 +177,15 @@ class NodeServer:
             return self._sessions[node]
 
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
-        """Turns a node away before the WebSocket opens unless its token admits it."""
+        """Turns a node away before the WebSocket opens unless its token admits it; an admin,
+        unless it shows the local token."""
         token = _token(request.headers)
-        if (admission := self._access.admit(token)) is not None:
+        admission = self._access.admit(token)
+        if _offers(request.headers) == {ADMIN_SUBPROTOCOL} and admission != OnThisMachine():
+            why = "only the hub's local token sets plugins up: run felix setup on its machine"
+            log.info("felix: refused admin %s", _client(connection, request.headers))
+            return connection.respond(HTTPStatus.UNAUTHORIZED, f"{why}\n")
+        if admission is not None:
             self._admitted[connection] = admission
             return None
         why = "no token" if token is None else "unknown token"
@@ -164,6 +195,10 @@ class NodeServer:
         return connection.respond(HTTPStatus.UNAUTHORIZED, f"{why}\n")
 
     async def _connected(self, connection: ServerConnection) -> None:
+        if connection.subprotocol == ADMIN_SUBPROTOCOL:
+            self._admitted.pop(connection, None)
+            await _AdminSession(connection, self._setup).run()
+            return
         try:
             hello = await _hello(connection)
         except ProtocolError as error:
@@ -206,7 +241,7 @@ class NodeServer:
             reason = f"another node connected as {name}; give one of them another name"
             self._close_soon(replaced, reason)
         self._nodes[name] = connection
-        session = _Session(self._voice, hello, connection, self._home)
+        session = _Session(self._voice, hello, connection, self._home, self._setup)
         async with self._arrived:
             self._sessions[name] = session
             self._arrived.notify_all()
@@ -319,13 +354,20 @@ class _Session:
     sets and reads for the home, as a `DeviceLink`."""
 
     def __init__(
-        self, voice: Voice, hello: Hello, connection: ServerConnection, home: Registry
+        self,
+        voice: Voice,
+        hello: Hello,
+        connection: ServerConnection,
+        home: Registry,
+        setup: SetupRelay,
     ) -> None:
         self._voice = voice
         self._name = hello.node
         self._capabilities = hello.capabilities
         self._connection = connection
         self._home = home
+        self._setup = setup
+        self._posting: set[asyncio.Task[None]] = set()
         self._requests = 0
         self._pending: dict[int, _Pending] = {}
         """`set_device` and `get_device` requests by number, until their answer."""
@@ -352,6 +394,7 @@ class _Session:
             if self._turn:
                 self._turn.cancel()  # stops speech to text and text to speech
             self._home.gone(self._name, self)
+            self._setup.gone(self._name, self)
             for pending in self._pending.values():
                 if not pending.answer.done():
                     gone = DeviceUnreachableError(f"{self._name} disconnected")
@@ -378,6 +421,25 @@ class _Session:
                 log.info("%s: reaches %d devices", self._name, len(devices))
             case DeviceSet() | DeviceGot() as answer:
                 self._answered(answer)
+            case Setups() | SetupStep() | SetupEnd() as report if (
+                Capability.SETUP not in self._capabilities
+            ):
+                raise ProtocolError(f"{report.type} without the setup capability")
+            case Setups() as setups:
+                self._setup.reported(self._name, setups, self)
+            case SetupStep() | SetupEnd() as report:
+                self._setup.from_node(self._name, self, report)
+
+    def post_setup(self, message: SetupStart | SetupAnswer | SetupCancel) -> None:
+        """To the node, in the background: a lost link drops it, and the relay hears of it."""
+
+        async def send() -> None:
+            with suppress(ConnectionClosed):
+                await self._connection.send(message.model_dump_json())
+
+        task = asyncio.create_task(send())
+        self._posting.add(task)
+        task.add_done_callback(self._posting.discard)
 
     def _answered(self, answer: DeviceSet | DeviceGot) -> None:
         asked = _ANSWERS[answer.type]
@@ -557,6 +619,53 @@ class _Session:
             log.debug("%s: round trip %.0f ms", self._name, self._connection.latency * 1000)
 
 
+class _AdminSession:
+    """An admin interface's connection: it starts setup flows, answers them, cancels them."""
+
+    def __init__(self, connection: ServerConnection, relay: SetupRelay) -> None:
+        self._connection = connection
+        self._relay = relay
+        self._outgoing = asyncio.Queue[str]()
+
+    def post(self, message: Setups | SetupStep | SetupEnd) -> None:
+        self._outgoing.put_nowait(message.model_dump_json())
+
+    async def run(self) -> None:
+        writing = asyncio.create_task(self._write())
+        self.post(self._relay.listing())
+        try:
+            async for frame in self._connection:
+                match _request(frame):
+                    case SetupStart() as start:
+                        self._relay.start(self, start)
+                    case SetupAnswer() as answer:
+                        self._relay.answer(self, answer)
+                    case SetupCancel(flow=flow):
+                        self._relay.cancel(self, flow)
+        except ProtocolError as error:
+            _error(f"felix: admin {_peer(self._connection)}: protocol error: {error}")
+            await _close(self._connection, CloseCode.PROTOCOL_ERROR, str(error))
+        except ConnectionClosed:
+            pass
+        finally:
+            self._relay.left(self)
+            writing.cancel()
+
+    async def _write(self) -> None:
+        with suppress(ConnectionClosed):
+            while True:
+                await self._connection.send(await self._outgoing.get())
+
+
+def _request(frame: str | bytes) -> SetupStart | SetupAnswer | SetupCancel:
+    if isinstance(frame, bytes):
+        raise ProtocolError("audio from an admin")
+    try:
+        return _requests.validate_json(frame)
+    except ValidationError as error:
+        raise ProtocolError(f"invalid message: {error.errors()[0]['msg']}") from None
+
+
 async def _close(connection: ServerConnection, code: CloseCode, reason: str) -> None:
     shortened = reason.encode()[:LONGEST_REASON].decode(errors="ignore")
     await connection.close(code, shortened)
@@ -575,8 +684,13 @@ def _token(headers: Headers) -> str | None:
 
 
 def _offers_ours(headers: Headers) -> bool:
+    return SUBPROTOCOL in _offers(headers)
+
+
+def _offers(headers: Headers) -> set[str]:
+    """The subprotocols the client offers."""
     offered = ",".join(headers.get_all("Sec-WebSocket-Protocol"))
-    return SUBPROTOCOL in (part.strip() for part in offered.split(","))
+    return {part.strip() for part in offered.split(",") if part.strip()}
 
 
 def _client(connection: ServerConnection, headers: Headers) -> str:

@@ -93,9 +93,30 @@ The hub calls the factory only if it picks this plugin, so load models there, no
 
 A `DeviceDriver` reaches devices of one vendor: it lists them with their `features`, sets a `DeviceState` and reads it. It runs on the role whose config file has its table, `[plugins.<name>]`, beside every other driver ([devices](../architecture/devices.md#api)). Keys from linking an account go in `state_dir("<name>")`, readable by its user only.
 
+## Setup
+
+A plugin that needs a person once, to link an account or pick a speaker, declares a flow. `felix setup <plugin>` walks them through it on the role that runs the plugin, and so will the dashboard:
+
+```python
+@plugin.setup
+async def link(setup: Setup) -> SetupDone:
+    answer = await setup.form(SetupField(name="code", label="User code", hint="Smart Life → Me"))
+    scanned = login(answer["code"])
+    session = await setup.wait("Scan this in Smart Life", scanned, qr=qr, within=300)
+    ...
+    return SetupDone(text="Linked 9 devices")
+
+
+@plugin.setup_status
+def status() -> str | None:
+    return f"{len(devices)} devices" if linked() else None
+```
+
+Raise `SetupError("…")` with a sentence for the person when it fails. Keep what it yields in `state_dir("<name>")`; once it's done, the role starts the plugin's driver anew. How: [setup](../architecture/setup.md).
+
 ## Test
 
-Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules.
+Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules. `FakeSetup` answers a setup flow's forms and keeps its steps.
 
 ```python
 def test_now_is_aware() -> None:

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 import pytest
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import InvalidStatus
 from websockets.frames import CloseCode
@@ -15,7 +15,7 @@ from websockets.typing import Subprotocol
 from felix_hub.adapters import node_server
 from felix_hub.adapters.node_server import LISTEN, NodeServer
 from felix_hub.adapters.state_files import StateFiles
-from felix_hub.application.access import INVITE_FOR, Access
+from felix_hub.application.access import INVITE_FOR, Access, Invited
 from felix_hub.application.agent import Agent
 from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
@@ -23,8 +23,10 @@ from felix_hub.application.home import Registry
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
+from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice
 from felix_protocol import (
+    ADMIN_SUBPROTOCOL,
     LARGEST_FRAME,
     LONGEST_PHRASE,
     SAMPLE_RATE,
@@ -45,14 +47,28 @@ from felix_protocol import (
     PhraseEnd,
     PhraseStart,
     SetDevice,
+    SetupAnswer,
+    SetupCancel,
+    SetupDone,
+    SetupEnd,
+    SetupFailed,
+    SetupField,
+    SetupForm,
+    SetupInfo,
+    SetupReport,
+    Setups,
+    SetupStart,
+    SetupStep,
     Speak,
     Target,
     TurnEnd,
     Wake,
     Welcome,
 )
+from felix_runtime.config import load
+from felix_runtime.setup import SetupRunner
 from felix_runtime.state import directory
-from felix_sdk import DeviceFailure, LanguageModel, Plugin, ToolCall, Transcript
+from felix_sdk import DeviceFailure, LanguageModel, Plugin, Setup, ToolCall, Transcript
 from felix_sdk.testing import FakeLanguageModel
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
@@ -129,6 +145,7 @@ class Hub(NamedTuple):
     access: Access
     server: NodeServer
     home: Registry
+    setup: SetupRelay
 
 
 def run[T](
@@ -137,16 +154,19 @@ def run[T](
     mouth: Mouth | None = None,
     *,
     model: LanguageModel | None = None,
+    setup: SetupRunner | None = None,
 ) -> T:
-    """`test` against a hub on a free port; with an agent on `model` if given."""
+    """`test` against a hub on a free port; with an agent on `model` if given, and the hub's own
+    setup flows run by `setup`."""
 
     async def main() -> T:
         voice = Voice(assistant(model), ears or Ears(), mouth or Mouth())
         access = Access(StateFiles(directory()))
         home = Registry()
-        server = NodeServer(voice, access, home)
+        relay = SetupRelay(setup)
+        server = NodeServer(voice, access, home, relay)
         async with server.serving("127.0.0.1", 0) as url:
-            hub = Hub(url, access.local_token, access, server, home)
+            hub = Hub(url, access.local_token, access, server, home, relay)
             return await asyncio.wait_for(test(hub), timeout=5)
 
     return asyncio.run(main())
@@ -898,3 +918,191 @@ def test_devices_need_the_capability() -> None:
         return await closed(connection)
 
     assert run(lamp) == (CloseCode.PROTOCOL_ERROR, "devices without the devices capability")
+
+
+reports = TypeAdapter[SetupReport](SetupReport)
+CODE = SetupField(name="code", label="User code")
+MAC_TUYA = Setups(setups=(SetupInfo(plugin="tuya", status="9 devices"),))
+
+
+async def admin(hub: Hub, token: str | None = None) -> ClientConnection:
+    """An interface on the admin channel, with the local token unless given another."""
+    headers = {"Authorization": f"Bearer {token or hub.token}"}
+    subprotocols = [Subprotocol(ADMIN_SUBPROTOCOL)]
+    return await connect(hub.url, additional_headers=headers, subprotocols=subprotocols)
+
+
+async def report(connection: ClientConnection) -> Setups | SetupStep | SetupEnd:
+    return reports.validate_json(await connection.recv())
+
+
+async def setup_node(hub: Hub, listing: Setups = MAC_TUYA) -> ClientConnection:
+    """A node that sets tuya up, once the hub knows it does."""
+    connection = await node(hub)
+    await connection.send(listing.model_dump_json())
+    for _ in range(100):
+        if hub.setup.listing().setups:
+            break
+        await asyncio.sleep(0.01)
+    return connection
+
+
+def test_an_admin_without_the_local_token_is_refused() -> None:
+    async def knock_as_admin(hub: Hub) -> list[int]:
+        token = hub.access.join(Invited(_invite(hub)), "kitchen")
+        statuses = []
+        for shown in ("nope", token):
+            with pytest.raises(InvalidStatus) as refused:
+                await admin(hub, shown)
+            statuses.append(refused.value.response.status_code)
+        return statuses
+
+    assert run(knock_as_admin) == [401, 401]
+
+
+def _invite(hub: Hub) -> str:
+    """An invite's code, as `Invited` holds it."""
+    code = hub.access.invite()
+    admitted = hub.access.admit(code)
+    assert isinstance(admitted, Invited)
+    return admitted.code_sha256
+
+
+def test_an_admin_hears_what_every_role_can_set_up() -> None:
+    async def listed(hub: Hub) -> Setups | SetupStep | SetupEnd:
+        async with await setup_node(hub), await admin(hub) as interface:
+            return await report(interface)
+
+    assert run(listed) == Setups(setups=(SetupInfo(plugin="tuya", node="mac", status="9 devices"),))
+
+
+def test_a_nodes_flow_is_relayed_both_ways_under_the_admins_name() -> None:
+    async def relayed(hub: Hub) -> list[object]:
+        seen: list[object] = []
+        async with await setup_node(hub) as mac, await admin(hub) as interface:
+            await report(interface)
+            start = SetupStart(flow="mine", plugin="tuya", node="mac")
+            await interface.send(start.model_dump_json())
+            started = from_hub.validate_json(await mac.recv())
+            seen.append(started)
+            assert isinstance(started, SetupStart)
+            step = SetupStep(flow=started.flow, step=SetupForm(fields=(CODE,)))
+            await mac.send(step.model_dump_json())
+            seen.append(await report(interface))
+            answered = SetupAnswer(flow="mine", values={"code": "ab12cd"})
+            await interface.send(answered.model_dump_json())
+            seen.append(from_hub.validate_json(await mac.recv()))
+            end = SetupEnd(flow=started.flow, step=SetupDone(text="Linked"))
+            await mac.send(end.model_dump_json())
+            seen.append(await report(interface))
+        return seen
+
+    assert run(relayed) == [
+        SetupStart(flow="1", plugin="tuya", node="mac"),
+        SetupStep(flow="mine", step=SetupForm(fields=(CODE,))),
+        SetupAnswer(flow="1", values={"code": "ab12cd"}),
+        SetupEnd(flow="mine", step=SetupDone(text="Linked")),
+    ]
+
+
+def test_an_admin_that_leaves_cancels_its_flow_on_the_node() -> None:
+    async def left(hub: Hub) -> HubMessage:
+        async with await setup_node(hub) as mac:
+            async with await admin(hub) as interface:
+                await report(interface)
+                start = SetupStart(flow="mine", plugin="tuya", node="mac")
+                await interface.send(start.model_dump_json())
+                await mac.recv()
+            return from_hub.validate_json(await mac.recv())
+
+    assert run(left) == SetupCancel(flow="1")
+
+
+def test_a_node_that_leaves_fails_its_flow_and_lists_offline() -> None:
+    async def gone(hub: Hub) -> tuple[object, object]:
+        mac = await setup_node(hub)
+        async with await admin(hub) as interface:
+            await report(interface)
+            start = SetupStart(flow="mine", plugin="tuya", node="mac")
+            await interface.send(start.model_dump_json())
+            await mac.recv()
+            await mac.close()
+            ended = await report(interface)
+        async with await admin(hub) as again:
+            return ended, await report(again)
+
+    ended, listing = run(gone)
+    assert ended == SetupEnd(flow="mine", step=SetupFailed(text="mac is offline"))
+    assert listing == Setups(
+        setups=(SetupInfo(plugin="tuya", node="mac", status="9 devices", online=False),)
+    )
+
+
+def test_a_flow_on_a_node_that_isnt_connected_fails_at_once() -> None:
+    async def nowhere(hub: Hub) -> object:
+        async with await admin(hub) as interface:
+            await report(interface)
+            start = SetupStart(flow="mine", plugin="tuya", node="kitchen")
+            await interface.send(start.model_dump_json())
+            return await report(interface)
+
+    assert run(nowhere) == SetupEnd(flow="mine", step=SetupFailed(text="kitchen is offline"))
+
+
+def test_setups_from_a_node_without_the_capability_break_the_protocol() -> None:
+    async def undeclared(hub: Hub) -> tuple[int | None, str | None]:
+        async with await node(hub, capabilities=[Capability.AUDIO_IN]) as connection:
+            await connection.send(MAC_TUYA.model_dump_json())
+            return await closed(connection)
+
+    assert run(undeclared) == (
+        CloseCode.PROTOCOL_ERROR,
+        "setups without the setup capability",
+    )
+
+
+def spotify() -> Plugin:
+    plugin = Plugin("spotify")
+
+    @plugin.setup
+    async def link(setup: Setup) -> SetupDone:
+        answer = await setup.form(CODE)
+        return SetupDone(text=f"Linked {answer['code']}")
+
+    return plugin
+
+
+def test_the_hubs_own_flow_runs_on_the_hub() -> None:
+    class Tables(BaseModel):
+        pass
+
+    plugins = [spotify()]
+    _, config = load(plugins, {}, {}, role="hub", tables=Tables)
+    runner = SetupRunner(plugins, config)
+
+    async def on_the_hub(hub: Hub) -> list[object]:
+        async with await admin(hub) as interface:
+            seen: list[object] = [await report(interface)]
+            await interface.send(SetupStart(flow="mine", plugin="spotify").model_dump_json())
+            seen.append(await report(interface))
+            answered = SetupAnswer(flow="mine", values={"code": "ab12cd"})
+            await interface.send(answered.model_dump_json())
+            seen.append(await report(interface))
+            return seen
+
+    assert run(on_the_hub, setup=runner) == [
+        Setups(setups=(SetupInfo(plugin="spotify"),)),
+        SetupStep(flow="mine", step=SetupForm(fields=(CODE,))),
+        SetupEnd(flow="mine", step=SetupDone(text="Linked ab12cd")),
+    ]
+
+
+def test_an_admins_malformed_message_closes_its_channel() -> None:
+    async def malformed(hub: Hub) -> tuple[int | None, str | None]:
+        async with await admin(hub) as interface:
+            await report(interface)
+            await interface.send('{"type": "hello"}')
+            return await closed(interface)
+
+    code, _ = run(malformed)
+    assert code == CloseCode.PROTOCOL_ERROR

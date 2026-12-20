@@ -35,6 +35,7 @@ from felix_hub.adapters.plugins import (
     start_speech_to_text,
     start_text_to_speech,
 )
+from felix_hub.adapters.setup_cli import SetupCliError, setup
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.adapters.system_zone import system_zone
 from felix_hub.adapters.times import Times, TwelveHours
@@ -50,10 +51,11 @@ from felix_hub.application.home import HUB, Registry
 from felix_hub.application.intents import SemanticMatcher
 from felix_hub.application.jobs import InMemory, Jobs, JobStore
 from felix_hub.application.replies import Replies
+from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice
 from felix_protocol import Actor
 from felix_runtime.config import ConfigError
-from felix_runtime.devices import start_drivers
+from felix_runtime.devices import Drivers, start_drivers
 from felix_runtime.files import default_path, read_env, read_file, shown
 from felix_runtime.logs import to_stderr
 from felix_runtime.plugins import (
@@ -62,7 +64,8 @@ from felix_runtime.plugins import (
     choose_provider,
     load_plugins,
 )
-from felix_runtime.state import LOCAL_HUB, HubKey, StateError, directory, write_key
+from felix_runtime.setup import SetupRunner
+from felix_runtime.state import LOCAL_HUB, HubKey, StateError, directory, read_key, write_key
 from felix_sdk import LanguageDetector, LanguageModel, Plugin, SpeechToText, TextToSpeech
 
 PACKS = files("felix_hub") / "language"
@@ -166,6 +169,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "remove", help="revoke the node's token: the hub drops it within 10 s"
     )
     removing.add_argument("name")
+    setting_up = commands.add_parser(
+        "setup", help="list the plugins to set up, or set one up, such as linking an account"
+    )
+    setting_up.add_argument("plugin", nargs="?", help="without one, list them")
+    setting_up.add_argument(
+        "--on", metavar="NODE", help="the node that runs it, or hub: when several do"
+    )
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
@@ -199,6 +209,8 @@ def _command(args: argparse.Namespace, plugins: Sequence[Plugin], config: Config
         _invite(config)
     elif args.command == "nodes":
         return _remove(args.name) if args.action == "remove" else _list(config)
+    elif args.command == "setup":
+        return _setup(args.plugin, args.on)
     else:
         run = {"hub": _hub, "chat": _chat, "prepare": _prepare}[args.command]
         asyncio.run(run(plugins, config))
@@ -219,9 +231,18 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     home = Registry(DeviceFile(directory() / DEVICES))
     assistant, jobs = await build_assistant(plugins, config, JobFile(directory() / JOBS), home)
     _warn(config)
-    await drive(plugins, config, home)
+    drivers = await drive(plugins, config, home)
+
+    async def started_anew(name: str) -> None:
+        """After its setup."""
+        if (why := drivers.restart(name)) is not None:
+            sys.stderr.write(f"felix: warning: {name} is off: {why}\n")
+        elif drivers:
+            home.report(HUB, await drivers.devices(), drivers)
+
+    relay = SetupRelay(SetupRunner(plugins, config, after=started_anew))
     access = Access(StateFiles(directory()))
-    server = NodeServer(Voice(assistant, stt, tts), access, home)
+    server = NodeServer(Voice(assistant, stt, tts), access, home, relay)
     try:
         async with server.serving(*address(config.hub.listen)) as url:
             local = _offer_locally(HubKey(url=_here(url), token=access.local_token))
@@ -278,6 +299,14 @@ def _list(config: Config) -> int:
     return 0
 
 
+def _setup(plugin: str | None, on: str | None) -> int:
+    try:
+        return asyncio.run(setup(read_key(directory() / LOCAL_HUB), plugin, on))
+    except SetupCliError as error:
+        sys.stderr.write(f"felix: {error}\n")
+        return 1
+
+
 def _remove(name: str) -> int:
     if not Access(StateFiles(directory())).remove(name):
         sys.stderr.write(f"felix: no node joined as {name}\n")
@@ -304,13 +333,14 @@ async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
     await chat(assistant, jobs, actor=Actor(node="cli"))
 
 
-async def drive(plugins: Sequence[Plugin], config: Config, home: Registry) -> None:
+async def drive(plugins: Sequence[Plugin], config: Config, home: Registry) -> Drivers:
     """Starts the hub's own device drivers, if its file names any: their devices join `home`."""
     drivers, failed = start_drivers(plugins, config)
     for name, reason in failed.items():
         sys.stderr.write(f"felix: warning: {name} is off: {reason}\n")
     if drivers:
         home.report(HUB, await drivers.devices(), drivers)
+    return drivers
 
 
 def _warn(config: Config) -> None:
