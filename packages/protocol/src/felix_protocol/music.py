@@ -18,7 +18,8 @@ class MusicRequest(BaseModel, frozen=True):
 
     query: str = Field(
         min_length=1,
-        description="The name as the service spells it: «Металлику» is Metallica",
+        description="The name alone, as the service spells it in its own script:"
+        " «Металлику» is Metallica, «Кино» stays Кино",
     )
     kind: MusicKind | None = Field(default=None, description="What the name is, if it's clear")
 
