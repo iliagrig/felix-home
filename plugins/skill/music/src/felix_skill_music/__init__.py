@@ -69,6 +69,7 @@ async def play(args: MusicRequest, ctx: Context) -> MusicPlaying | MusicFailed:
         "stop the music",
         "пауза",
         "поставь на паузу",
+        "поставь музыку на паузу",
         "выключи музыку",
         "останови музыку",
     ]
@@ -109,12 +110,20 @@ async def skip(args: Move, ctx: Context) -> MusicPlaying | MusicFailed:
         # Levels are heard as X: «громкость 30 процентов» as «громкость X процентов».
         "louder",
         "turn it down",
+        "turn the music down",
+        "make the music louder",
+        "turn the music up",
         "set the volume to 40 percent",
         "volume up",
         "громче",
         "тише",
         "сделай погромче",
         "сделай музыку тише",
+        "сделай музыку погромче",
+        "музыку потише",
+        "сделай музыку потише",
+        "убавь музыку",
+        "прибавь музыку",
         "громкость 30 процентов",
         "музыку на полную",
     ]
