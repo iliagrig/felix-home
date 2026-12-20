@@ -126,16 +126,18 @@ felix setup tuya --on kitchen  # when several roles enable it
 Messages, in `felix-protocol`; the same on both hops, the hub relaying them between `felix.admin.v1` and a node's `felix.v1`:
 
 ```
-hub → admin   {"type": "setups", "setups": [{"plugin": "tuya", "role": "mac", "status": null}]}
-admin → hub   {"type": "setup_start", "flow": "f1", "plugin": "tuya", "role": "mac"}
-role → admin  {"type": "setup_step", "flow": "f1", "step": {"kind": "form", "fields": [{"name": "code", "label": "User code", "hint": "…"}]}}
-admin → role  {"type": "setup_answer", "flow": "f1", "values": {"code": "ab12cd"}}
-role → admin  {"type": "setup_step", "flow": "f1", "step": {"kind": "wait", "text": "Scan this in Smart Life", "qr": "tuyaSmart--qrLogin?token=…", "within": 300}}
-role → admin  {"type": "setup_end", "flow": "f1", "step": {"kind": "done", "text": "Linked 9 devices, …", "table": [["Люстра", "Гостиная", "light"]]}}
-admin → role  {"type": "setup_cancel", "flow": "f1"}
+hub → admin  {"type": "setups", "setups": [{"plugin": "tuya", "node": "mac", "status": null}]}
+admin → hub  {"type": "setup_start", "flow": "f1", "plugin": "tuya", "node": "mac"}
+hub → admin  {"type": "setup_step", "flow": "f1", "step": {"kind": "form", "fields": [{"name": "code", "label": "User code", "hint": "…"}]}}
+admin → hub  {"type": "setup_answer", "flow": "f1", "values": {"code": "ab12cd"}}
+hub → admin  {"type": "setup_step", "flow": "f1", "step": {"kind": "wait", "text": "Scan this in Smart Life", "qr": "tuyaSmart--qrLogin?token=…", "within": 300}}
+hub → admin  {"type": "setup_end", "flow": "f1", "step": {"kind": "done", "text": "Linked 9 devices, …", "table": [["Люстра", "Гостиная", "light"]]}}
+admin → hub  {"type": "setup_cancel", "flow": "f1"}
 ```
 
-- A node with flows declares the capability `setup` and reports `setups` in `hello` and after each flow, as it reports `devices`: the hub lists them at once, an offline node's too.
+- `node` names where a flow runs; none: the hub. Whoever starts a flow names it, uniquely on its connection; the hub renames flows on a node's link, where several interfaces may meet.
+- A node with flows declares the capability `setup` and sends `setups` after `hello` and after each flow, as it sends `devices`: the hub lists them at once. A node that left since shows with `"online": false`.
+- `setup_cancel` stops a flow; no `setup_end` follows.
 - The admin channel is a second subprotocol on the hub's port, `felix.admin.v1`. It takes the hub's local token, from the hub's files: `felix setup` runs on the hub's machine or in its container. A node's token is refused there, and admin messages on `felix.v1` are a protocol error.
 
 ## Decisions
@@ -151,7 +153,7 @@ admin → role  {"type": "setup_cancel", "flow": "f1"}
 | Words in steps | Message ids in Fluent · English from the plugin | English from the plugin, used as gettext uses its source strings: translations come with the dashboard, keyed by that text, and the API stays. Not the hub's packs: [0013](../adr/0013-plugins-return-data-hub-picks-words.md) covers what Felix says, and these words are the plugin's own, such as where Smart Life keeps the user code |
 | Which roles offer a flow | Every role with the plugin installed · those whose config enables it | Those whose config enables it: in the workspace every plugin is installed everywhere, and [0018](../adr/0018-devices-behind-one-port-on-the-role-that-reaches-them.md) already says where a driver runs |
 | After a flow | Restart the role · start the plugin's providers anew | Its providers: nothing else stops, and the devices come back within a second |
-| What the hub lists | Ask each role · each role reports | Each reports `setups`, as `devices`: listing is instant and shows offline nodes |
+| What the hub lists | Ask each role · each role reports | Each reports `setups`, as `devices`: listing is instant and shows nodes that left since the hub started |
 | The interface leaves mid-flow | The flow goes on · it's cancelled | Cancelled: a QR or a login waiting for nobody |
 | A second start of the same flow | Refuse · replace | Replace, as a node's second connection does: the first interface hears why |
 | A step's time limit | The hub's · the plugin's | The plugin's `within`: Tuya's QR lasts 5 minutes, a login may take longer |

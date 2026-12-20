@@ -9,6 +9,14 @@ from typing import Annotated, Final, Literal
 from pydantic import BaseModel, Field, model_validator
 
 from felix_protocol.devices import Device, DeviceState
+from felix_protocol.setup import (
+    SetupAnswer,
+    SetupCancel,
+    SetupEnd,
+    Setups,
+    SetupStart,
+    SetupStep,
+)
 
 SUBPROTOCOL: Final = "felix.v1"
 SAMPLE_RATE: Final = 16_000
@@ -31,6 +39,8 @@ class Capability(StrEnum):
     """Plays answers."""
     DEVICES = "devices"
     """Reaches devices: reports them, sets them. See docs/architecture/devices.md."""
+    SETUP = "setup"
+    """Runs plugins' setup flows: reports them, runs them. See docs/architecture/setup.md."""
 
 
 class Hello(BaseModel, frozen=True):
@@ -160,9 +170,27 @@ class DeviceGot(BaseModel, frozen=True):
 
 
 type NodeMessage = Annotated[
-    Hello | PhraseStart | PhraseEnd | Devices | DeviceSet | DeviceGot, Field(discriminator="type")
+    Hello
+    | PhraseStart
+    | PhraseEnd
+    | Devices
+    | DeviceSet
+    | DeviceGot
+    | Setups
+    | SetupStep
+    | SetupEnd,
+    Field(discriminator="type"),
 ]
 type HubMessage = Annotated[
-    Speak | TurnEnd | Announce | AnnounceEnd | Welcome | SetDevice | GetDevice,
+    Speak
+    | TurnEnd
+    | Announce
+    | AnnounceEnd
+    | Welcome
+    | SetDevice
+    | GetDevice
+    | SetupStart
+    | SetupAnswer
+    | SetupCancel,
     Field(discriminator="type"),
 ]

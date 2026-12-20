@@ -509,10 +509,10 @@ def _named(reply: _Reply) -> str:
             return "audio"
         case _Lost():
             return "the end of the connection"
-        case Welcome() | Announce() | AnnounceEnd() | SetDevice() | GetDevice():
-            return reply.type
-        case _:
+        case Speak() | TurnEnd():
             return f"{reply.type} {reply.turn}"
+        case _:
+            return reply.type
 
 
 async def _drained(audio: asyncio.Queue[bytes | None]) -> AsyncIterator[bytes]:

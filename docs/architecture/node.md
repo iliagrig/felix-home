@@ -76,6 +76,7 @@ A node declares what it can do and gets only those messages:
 | `audio_in` | A phrase's audio | The end of its turn | Now |
 | `audio_out` | | Answers' audio, and [announcements](jobs.md) such as a timer's end | Now |
 | `devices` | Its drivers' devices, and how setting one went | States to set | With [devices](devices.md) |
+| `setup` | Its plugins' setup flows, their steps and ends | Flows to start, answers, cancels | With [setup](setup.md) |
 | `tools` | Results of commands | Commands to run: `invoke`, `cancel` ([0007](../adr/0007-plugins-in-any-language.md)) | With plugins in other languages |
 | `events` | Changes | | With plugins in other languages |
 
@@ -101,6 +102,8 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 ```
 
 A node with `devices` also says its `room` in `hello` and exchanges `devices`, `set_device`, `device_set`, `get_device` and `device_got`: [devices](devices.md#api).
+
+A node with `setup` exchanges `setups`, `setup_start`, `setup_step`, `setup_answer`, `setup_end` and `setup_cancel`: [setup](setup.md#api).
 
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
