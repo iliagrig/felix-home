@@ -3,7 +3,9 @@
 import argparse
 import asyncio
 import json
+import os
 import sys
+import webbrowser
 from collections.abc import Collection, Sequence
 from datetime import date, datetime
 from importlib.metadata import entry_points
@@ -42,7 +44,7 @@ from felix_hub.adapters.system_zone import system_zone
 from felix_hub.adapters.times import Times, TwelveHours
 from felix_hub.adapters.weekdays import Weekdays
 from felix_hub.adapters.zones import Zones
-from felix_hub.application.access import INVITE_FOR, Access
+from felix_hub.application.access import INVITE_FOR, PAIR_FOR, Access
 from felix_hub.application.agent import Agent
 from felix_hub.application.arguments import Arguments, Parser
 from felix_hub.application.assistant import Assistant
@@ -175,6 +177,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "remove", help="revoke the node's token: the hub drops it within 10 s"
     )
     removing.add_argument("name")
+    commands.add_parser(
+        "dashboard", help="print a link that pairs a browser: once, within 10 minutes"
+    )
+    browsers = commands.add_parser("browsers", help="list the paired browsers, or remove one")
+    removing = browsers.add_subparsers(dest="action", metavar="action").add_parser(
+        "remove", help="revoke the browser's cookie: the hub drops it within 10 s"
+    )
+    removing.add_argument("id", type=int)
     setting_up = commands.add_parser(
         "setup", help="list the plugins to set up, or set one up, such as linking an account"
     )
@@ -215,6 +225,10 @@ def _command(args: argparse.Namespace, plugins: Sequence[Plugin], config: Config
         _invite(config)
     elif args.command == "nodes":
         return _remove(args.name) if args.action == "remove" else _list(config)
+    elif args.command == "dashboard":
+        _dashboard(config)
+    elif args.command == "browsers":
+        return _remove_browser(args.id) if args.action == "remove" else _browsers(config)
     elif args.command == "setup":
         return _setup(args.plugin, args.on)
     else:
@@ -324,6 +338,48 @@ def _remove(name: str) -> int:
         sys.stderr.write(f"felix: no node joined as {name}\n")
         return 1
     sys.stdout.write(f"Removed {name}: the hub drops it within {RECHECK_EVERY:g} s.\n")
+    return 0
+
+
+def _dashboard(config: Config) -> None:
+    code = Access(StateFiles(directory())).pairing_code()
+    link = f"{config.hub.page}#pair={code}"
+    minutes = PAIR_FOR.seconds // 60
+    sys.stdout.write(
+        f"Open within {minutes} minutes, in the browser that will manage Felix:\n  {link}\n"
+    )
+    if urlsplit(link).hostname == "127.0.0.1" and _has_screen():
+        webbrowser.open(link)
+
+
+def _has_screen() -> bool:
+    """A desktop's browser may open; on a server, `webbrowser` would start lynx in the terminal."""
+    return sys.platform in {"darwin", "win32"} or any(
+        os.environ.get(name) for name in ("DISPLAY", "WAYLAND_DISPLAY")
+    )
+
+
+def _browsers(config: Config) -> int:
+    paired = Access(StateFiles(directory())).browsers()
+    if not paired:
+        sys.stdout.write("No browser paired yet; felix dashboard pairs one.\n")
+    ids = max((len(str(browser)) for browser in paired), default=0)
+    names = max((len(info.name) for info in paired.values()), default=0)
+    zone = config.hub.zone
+    for browser, info in paired.items():
+        line = f"{browser:>{ids}}  {info.name:<{names}}"
+        line += f"  paired {info.paired.astimezone(zone):%Y-%m-%d %H:%M}"
+        if info.seen:
+            line += f", seen {info.seen.astimezone(zone):%Y-%m-%d %H:%M}"
+        sys.stdout.write(f"{line}\n")
+    return 0
+
+
+def _remove_browser(browser: int) -> int:
+    if not Access(StateFiles(directory())).remove_browser(browser):
+        sys.stderr.write(f"felix: no browser {browser} is paired\n")
+        return 1
+    sys.stdout.write(f"Removed browser {browser}: the hub drops it within {RECHECK_EVERY:g} s.\n")
     return 0
 
 

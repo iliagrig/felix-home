@@ -8,11 +8,14 @@ import pytest
 
 from felix_hub.application.access import (
     INVITE_FOR,
+    PAIR_FOR,
     Access,
+    AsBrowser,
     AsNode,
     Invited,
     InviteGoneError,
     OnThisMachine,
+    PairingGoneError,
     Records,
 )
 
@@ -174,3 +177,51 @@ def test_removing_a_node_revokes_its_token(access: Access) -> None:
     assert access.admit(hall) == AsNode("hall")
     assert not access.remove("kitchen")
     assert list(access.joined()) == ["hall"]
+
+
+def test_pairing_spends_the_code_on_a_browser_and_its_token(access: Access) -> None:
+    code = access.pairing_code()
+    browser, token = access.pair(code.lower(), "Safari on macOS")
+    assert access.browser(token) == AsBrowser(browser)
+    assert access.browsers()[browser].name == "Safari on macOS"
+    with pytest.raises(PairingGoneError):
+        access.pair(code, "Chrome on Android")
+
+
+def test_a_pairing_code_expires(access: Access, clock: Clock) -> None:
+    code = access.pairing_code()
+    clock.now += PAIR_FOR
+    with pytest.raises(PairingGoneError):
+        access.pair(code, "Safari on macOS")
+
+
+def test_a_nodes_code_pairs_no_browser_and_a_browsers_joins_no_node(access: Access) -> None:
+    with pytest.raises(PairingGoneError):
+        access.pair(access.invite(), "Safari on macOS")
+    assert access.admit(access.pairing_code()) is None
+
+
+def test_a_browsers_token_admits_no_node_and_a_nodes_no_browser(access: Access) -> None:
+    _, token = access.pair(access.pairing_code(), "Safari on macOS")
+    assert access.admit(token) is None
+    assert access.browser(joined(access)) is None
+    assert access.browser(access.local_token) is None
+    assert access.browser(None) is None
+
+
+def test_each_browser_gets_its_own_id_and_removing_one_revokes_it(access: Access) -> None:
+    first, first_token = access.pair(access.pairing_code(), "Safari on macOS")
+    second, second_token = access.pair(access.pairing_code(), "Chrome on Android")
+    assert first != second
+    assert access.remove_browser(first)
+    assert not access.remove_browser(first)
+    assert access.browser(first_token) is None
+    assert access.browser(second_token) == AsBrowser(second)
+
+
+def test_a_browser_is_seen_as_it_connects(access: Access, clock: Clock) -> None:
+    browser, _ = access.pair(access.pairing_code(), "Safari on macOS")
+    assert access.browsers()[browser].seen is None
+    clock.now += timedelta(hours=1)
+    access.seen(browser)
+    assert access.browsers()[browser].seen == clock.now

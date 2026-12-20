@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from felix_hub.adapters.state_files import INVITES, NODES, StateFiles
-from felix_hub.application.access import JoinedNode
+from felix_hub.adapters.state_files import BROWSERS, INVITES, NODES, PAIRINGS, StateFiles
+from felix_hub.application.access import JoinedNode, PairedBrowser
 from felix_runtime.state import StateError
 
 AT = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
@@ -15,7 +15,7 @@ AT = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
 def test_without_files_nobody_joined_and_nobody_is_invited(state: Path) -> None:
     records = StateFiles(state).read()
-    assert (records.nodes, records.invites) == ({}, {})
+    assert (records.nodes, records.invites, records.browsers, records.pairings) == ({},) * 4
 
 
 def test_a_change_is_kept_where_only_the_hubs_user_reads_it(state: Path) -> None:
@@ -23,11 +23,16 @@ def test_a_change_is_kept_where_only_the_hubs_user_reads_it(state: Path) -> None
     with files.change() as records:
         records.nodes["kitchen"] = JoinedNode("ab" * 32, joined=AT)
         records.invites["cd" * 32] = AT
+        records.browsers[1] = PairedBrowser("Safari on macOS", "ef" * 32, paired=AT, seen=AT)
+        records.pairings["01" * 32] = AT
     kept = files.read()
     assert kept.nodes == {"kitchen": JoinedNode("ab" * 32, joined=AT)}
     assert kept.invites == {"cd" * 32: AT}
+    assert kept.browsers == {1: PairedBrowser("Safari on macOS", "ef" * 32, paired=AT, seen=AT)}
+    assert kept.pairings == {"01" * 32: AT}
     assert json.loads((state / NODES).read_text())["kitchen"]["token_sha256"] == "ab" * 32
-    assert {(state / name).stat().st_mode & 0o777 for name in (NODES, INVITES)} == {0o600}
+    files_kept = (NODES, INVITES, BROWSERS, PAIRINGS)
+    assert {(state / name).stat().st_mode & 0o777 for name in files_kept} == {0o600}
     assert state.stat().st_mode & 0o777 == 0o700
 
 

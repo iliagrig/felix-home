@@ -12,13 +12,13 @@ from pydantic import BaseModel, TypeAdapter
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import InvalidStatus
 from websockets.frames import CloseCode
-from websockets.typing import Subprotocol
+from websockets.typing import Origin, Subprotocol
 
 from felix_hub.adapters import node_server
 from felix_hub.adapters.dashboard_files import DashboardFiles
 from felix_hub.adapters.node_server import LISTEN, NodeServer
 from felix_hub.adapters.state_files import StateFiles
-from felix_hub.application.access import INVITE_FOR, Access, Invited
+from felix_hub.application.access import INVITE_FOR, PAIR_FOR, Access, Invited
 from felix_hub.application.agent import Agent
 from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
@@ -33,11 +33,16 @@ from felix_protocol import (
     ADMIN_SUBPROTOCOL,
     LARGEST_FRAME,
     LONGEST_PHRASE,
+    PAIR_HEADER,
+    PAIR_PATH,
     SAMPLE_RATE,
     SUBPROTOCOL,
     Actor,
+    AdminReport,
     Announce,
     AnnounceEnd,
+    BrowserRemove,
+    Browsers,
     Capability,
     Device,
     DeviceGot,
@@ -49,6 +54,9 @@ from felix_protocol import (
     Hello,
     HubMessage,
     ListenEnd,
+    Nodes,
+    Pairing,
+    PairStart,
     PhraseEnd,
     PhraseStart,
     SetDevice,
@@ -60,7 +68,6 @@ from felix_protocol import (
     SetupField,
     SetupForm,
     SetupInfo,
-    SetupReport,
     Setups,
     SetupStart,
     SetupStep,
@@ -1044,7 +1051,7 @@ def test_devices_need_the_capability() -> None:
     assert run(lamp) == (CloseCode.PROTOCOL_ERROR, "devices without the devices capability")
 
 
-reports = TypeAdapter[SetupReport](SetupReport)
+reports = TypeAdapter[AdminReport](AdminReport)
 CODE = SetupField(name="code", label="User code")
 MAC_TUYA = Setups(setups=(SetupInfo(plugin="tuya", status="9 devices"),))
 
@@ -1057,7 +1064,20 @@ async def admin(hub: Hub, token: str | None = None) -> ClientConnection:
 
 
 async def report(connection: ClientConnection) -> Setups | SetupStep | SetupEnd:
-    return reports.validate_json(await connection.recv())
+    """The next report about setup flows: the rooms and browsers go by."""
+    while True:
+        match reports.validate_json(await connection.recv()):
+            case Setups() | SetupStep() | SetupEnd() as found:
+                return found
+            case _:
+                pass
+
+
+async def next_of[T: AdminReport](connection: ClientConnection, kind: type[T]) -> T:
+    """The next report of `kind`: others go by."""
+    while not isinstance(found := reports.validate_json(await connection.recv()), kind):
+        pass
+    return found
 
 
 async def setup_node(hub: Hub, listing: Setups = MAC_TUYA) -> ClientConnection:
@@ -1221,14 +1241,24 @@ def test_the_hubs_own_flow_runs_on_the_hub() -> None:
     ]
 
 
-async def browse(hub: Hub, path: str) -> tuple[int, str]:
-    """A browser's GET on the hub's port: the status and the body."""
+async def fetch(
+    hub: Hub, path: str, headers: Mapping[str, str] | None = None
+) -> tuple[int, dict[str, str], str]:
+    """A browser's GET on the hub's port: the status, headers and body."""
     url = urlsplit(hub.url)
     reader, writer = await asyncio.open_connection(url.hostname, url.port)
-    writer.write(f"GET {path} HTTP/1.1\r\nHost: {url.netloc}\r\n\r\n".encode())
+    fields = "".join(f"{k}: {v}\r\n" for k, v in {"Host": url.netloc, **(headers or {})}.items())
+    writer.write(f"GET {path} HTTP/1.1\r\n{fields}\r\n".encode())
     head, _, body = (await reader.read()).partition(b"\r\n\r\n")
     writer.close()
-    return int(head.split()[1]), body.decode()
+    status, *got = head.decode().split("\r\n")
+    return int(status.split()[1]), dict(field.split(": ", 1) for field in got), body.decode()
+
+
+async def browse(hub: Hub, path: str) -> tuple[int, str]:
+    """A browser's GET on the hub's port: the status and the body."""
+    status, _, body = await fetch(hub, path)
+    return status, body
 
 
 LOGIN = SetupWait(text="Log in", link="https://accounts.example/authorize?state=s7ate", login=True)
@@ -1327,3 +1357,136 @@ def test_a_browser_gets_the_dashboards_page_where_nodes_connect(tmp_path: Path) 
         (200, "<title>Felix</title>"),
         (404, "Not found.\n"),
     ]
+
+
+SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/19.1 Safari/605.1.15"
+PHONE = "Mozilla/5.0 (Linux; Android 16) Chrome/146.0.0.0 Mobile Safari/537.36"
+
+
+async def pair(hub: Hub, code: str, agent: str = SAFARI) -> tuple[int, dict[str, str], str]:
+    """The dashboard's page spending `code`."""
+    return await fetch(hub, PAIR_PATH, {PAIR_HEADER: code, "User-Agent": agent})
+
+
+async def paired(hub: Hub, agent: str = SAFARI) -> str:
+    """The cookie a browser gets for a fresh code."""
+    status, headers, _ = await pair(hub, hub.access.pairing_code(), agent)
+    assert status == 204
+    return headers["Set-Cookie"].split(";")[0]
+
+
+async def page(hub: Hub, cookie: str, origin: str | None = "") -> ClientConnection:
+    """The dashboard's page opening the admin channel; from the hub's own origin unless given."""
+    shown = f"http://{urlsplit(hub.url).netloc}" if origin == "" else origin
+    return await connect(
+        hub.url,
+        additional_headers={"Cookie": cookie},
+        origin=Origin(shown) if shown else None,
+        subprotocols=[Subprotocol(ADMIN_SUBPROTOCOL)],
+    )
+
+
+def test_a_browser_pairs_once_with_a_code_and_its_cookie_opens_the_admin_channel(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def pairing(hub: Hub) -> tuple[dict[str, str], tuple[int, dict[str, str], str], Browsers]:
+        code = hub.access.pairing_code()
+        status, headers, _ = await pair(hub, code)
+        assert status == 204
+        again = await pair(hub, code)
+        async with await page(hub, headers["Set-Cookie"].split(";")[0]) as dashboard:
+            return headers, again, await next_of(dashboard, Browsers)
+
+    headers, (status, _, why), listed = run(pairing)
+    cookie, cache = headers["Set-Cookie"], headers["Cache-Control"]
+    assert re.fullmatch(r"felix=[\w-]+; Path=/; Max-Age=\d+; HttpOnly; SameSite=Strict", cookie)
+    assert cache == "no-store"
+    assert (status, why) == (
+        401,
+        "This pairing code was used or expired: run felix dashboard again\n",
+    )
+    [browser] = listed.browsers
+    assert (browser.name, browser.you) == ("Safari on macOS", True)
+    assert browser.seen is not None
+    assert "Safari on macOS paired\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("cookie", "origin", "why"),
+    [
+        (None, "", "pair this browser first: run felix dashboard on the hub's machine"),
+        ("felix=a-guess", "", "pair this browser first: run felix dashboard on the hub's machine"),
+        ("ok", "https://evil.example", "another site's page may not manage Felix"),
+        ("ok", None, "another site's page may not manage Felix"),
+    ],
+)
+def test_only_a_paired_browser_on_the_hubs_own_page_opens_the_admin_channel(
+    cookie: str | None, origin: str | None, why: str
+) -> None:
+    async def knocking(hub: Hub) -> tuple[int, bytes]:
+        shown = await paired(hub) if cookie == "ok" else cookie or ""
+        with pytest.raises(InvalidStatus) as refused:
+            await page(hub, shown, origin)
+        return refused.value.response.status_code, bytes(refused.value.response.body)
+
+    assert run(knocking) == (401, f"{why}\n".encode())
+
+
+def test_a_paired_browser_pairs_another_with_a_code_it_asks_for() -> None:
+    async def phone(hub: Hub) -> tuple[Pairing, Browsers]:
+        async with await page(hub, await paired(hub)) as dashboard:
+            await next_of(dashboard, Browsers)
+            await dashboard.send(PairStart().model_dump_json())
+            pairing = await next_of(dashboard, Pairing)
+            status, _, _ = await pair(hub, pairing.code, PHONE)
+            assert status == 204
+            return pairing, await next_of(dashboard, Browsers)
+
+    pairing, listed = run(phone)
+    assert pairing.within == PAIR_FOR.total_seconds()
+    assert [(b.name, b.you) for b in listed.browsers] == [
+        ("Safari on macOS", True),
+        ("Chrome on Android", False),
+    ]
+
+
+def test_a_browser_removed_from_the_dashboard_is_dropped_and_refused() -> None:
+    async def removed(hub: Hub) -> tuple[int | None, str | None]:
+        mine, theirs = await paired(hub), await paired(hub, PHONE)
+        async with await page(hub, mine) as dashboard, await page(hub, theirs) as other:
+            await next_of(other, Browsers)
+            [_, phone] = (await next_of(dashboard, Browsers)).browsers
+            await dashboard.send(BrowserRemove(id=phone.id).model_dump_json())
+            dropped = await closed(other)
+            while len((await next_of(dashboard, Browsers)).browsers) > 1:
+                pass
+        with pytest.raises(InvalidStatus):
+            await page(hub, theirs)
+        return dropped
+
+    assert run(removed) == (CloseCode.POLICY_VIOLATION, "this browser was removed: pair it again")
+
+
+def test_a_browser_removed_on_the_hubs_machine_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(node_server, "RECHECK_EVERY", 0.05)
+
+    async def removed(hub: Hub) -> tuple[int | None, str | None]:
+        async with await page(hub, await paired(hub)) as dashboard:
+            [browser] = (await next_of(dashboard, Browsers)).browsers
+            assert hub.access.remove_browser(browser.id)
+            return await closed(dashboard)
+
+    assert run(removed) == (CloseCode.POLICY_VIOLATION, "this browser was removed: pair it again")
+
+
+def test_the_admin_channel_hears_nodes_come_and_go() -> None:
+    async def watched(hub: Hub) -> list[list[tuple[str, bool]]]:
+        async with await admin(hub) as interface:
+            seen = [await next_of(interface, Nodes)]
+            mac = await node(hub)
+            seen.append(await next_of(interface, Nodes))
+            await mac.close()
+            seen.append(await next_of(interface, Nodes))
+        return [[(n.name, n.online) for n in nodes.nodes] for nodes in seen]
+
+    assert run(watched) == [[], [("mac", True)], [("mac", False)]]

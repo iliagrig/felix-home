@@ -102,3 +102,18 @@ def test_a_login_comes_back_through_the_url_else_on_this_machine(
     hub: dict[str, str], uri: str
 ) -> None:
     assert load([], {"hub": hub}, {}, languages=LANGUAGES).hub.redirect_uri == uri
+
+
+@pytest.mark.parametrize(
+    ("hub", "page"),
+    [
+        ({}, "http://127.0.0.1:8765/"),
+        ({"listen": "0.0.0.0:9000"}, "http://127.0.0.1:9000/"),
+        ({"url": "wss://felix.example.com"}, "https://felix.example.com/"),
+        ({"url": "ws://felix.local:8765"}, "http://felix.local:8765/"),
+    ],
+)
+def test_the_dashboard_opens_through_the_url_else_on_this_machine(
+    hub: dict[str, str], page: str
+) -> None:
+    assert load([], {"hub": hub}, {}, languages=LANGUAGES).hub.page == page

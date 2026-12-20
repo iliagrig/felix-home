@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import tzinfo
 from ipaddress import ip_address
 from typing import Any
+from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
@@ -78,10 +79,21 @@ class HubConfig(BaseModel, extra="forbid", frozen=True):
     @property
     def redirect_uri(self) -> str:
         """Where a login in the browser comes back to: through `url`, else on this machine."""
+        return callback_of(self._through)
+
+    @property
+    def page(self) -> str:
+        """Where the dashboard opens: through `url`, else on this machine."""
+        parts = urlsplit(self._through)
+        return urlunsplit(("https" if parts.scheme == "wss" else "http", parts.netloc, "/", "", ""))
+
+    @property
+    def _through(self) -> str:
+        """The URL a browser reaches the hub at, as nodes do: `url`, else loopback."""
         if self.url:
-            return callback_of(self.url)
+            return self.url
         _, port = address(self.listen)
-        return callback_of(f"ws://127.0.0.1:{port}")
+        return f"ws://127.0.0.1:{port}"
 
     @property
     def zone(self) -> tzinfo | None:
