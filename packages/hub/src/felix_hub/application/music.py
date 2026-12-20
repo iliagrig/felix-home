@@ -32,19 +32,26 @@ class HubMusic:
     async def lowered(self, node: str) -> AsyncIterator[None]:
         """While a turn or an announcement runs on `node`, its speaker plays lower. Neither
         waits for the service, which is a round trip away."""
-        service = self._service()
-        if service is None:
-            yield
-            return
-        self._lowered[node] += 1
-        if self._lowered[node] == 1:
-            self._change(node, service.duck)
+        self.lower(node)
         try:
             yield
         finally:
-            self._lowered[node] -= 1
-            if not self._lowered[node]:
-                del self._lowered[node]
+            self.restore(node)
+
+    def lower(self, node: str) -> None:
+        """`node`'s speaker plays lower until as many `restore`s, without waiting for it."""
+        self._lowered[node] += 1
+        if self._lowered[node] == 1 and (service := self._service()) is not None:
+            self._change(node, service.duck)
+
+    def restore(self, node: str) -> None:
+        """Ends one `lower`: after the last, the speaker plays as before."""
+        if not self._lowered[node]:
+            return
+        self._lowered[node] -= 1
+        if not self._lowered[node]:
+            del self._lowered[node]
+            if (service := self._service()) is not None:
                 self._change(node, service.unduck)
 
     def _change(self, node: str, change: Callable[[str], Awaitable[None]]) -> None:
