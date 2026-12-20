@@ -59,20 +59,22 @@ sequenceDiagram
     participant H as Hub
     participant A as Agent
     participant S as Spotify
-    N->>H: phrase_start
-    H-)S: MBP-ILIA to 20% of its volume
+    N->>H: phrase_start, as «мрр↑» plays
+    H-)S: MBP-ILIA down to 20% of its volume, in steps
     N->>H: «включи Металлику»
     H->>A: no command matched
     A->>S: music.play {query: Metallica, kind: artist}: search, play on MBP-ILIA
     A-->>N: «Включил Metallica.»
-    H-)S: MBP-ILIA back to its volume
+    Note over N: 8 s for a follow-up, in silence
+    N->>H: listen_end, as «мрм↓» plays
+    H-)S: MBP-ILIA back to its volume, in steps
 ```
 
 - A **music service** plays music: `spotify` is one. It provides the `MusicService` port in `felix-sdk`, on the role whose config enables it: the hub, for Spotify.
 - The skill `music` owns phrases, examples and replies for every service. Services write no words ([0013](../adr/0013-plugins-return-data-hub-picks-words.md)).
 - Spotify streams to a speaker it knows, a Spotify Connect device; Felix only controls it. No music crosses the hub.
 - Each node plays on its own speaker, as `speakers` names it; a node without one, on the speaker playing now.
-- While Felix listens and answers on a node, that node's speaker plays at 20% of its volume.
+- From the name until Felix stops listening, the follow-up window included, that node's speaker plays at 20% of its volume. The node's [sounds](node.md#sounds) mark both ends.
 
 ## Slices
 
@@ -91,7 +93,7 @@ sequenceDiagram
 | Speaker | The node's entry in `speakers`, a Connect device's name, matched to its id at each command, case and kinds of space aside; none: the device playing now |
 | Play by name | Search with `best_match`, then Start/Resume Playback on the speaker: a track by `uris`, an artist, album or playlist by `context_uri`. What plays, once Spotify shows it, within 2 s; else what the search found |
 | Resume | Start/Resume Playback on the speaker; playing elsewhere: Transfer Playback to it; nothing to resume: the 50 latest liked songs |
-| Lower | When a node's turn starts and its speaker plays: Set Playback Volume to `duck` × its volume. At the turn's end, back, unless the turn set a volume |
+| Lower | When Felix starts listening on a node whose speaker plays: Set Playback Volume down to `duck` × its volume in 3 steps, each as the last is set. When it stops listening, back in 5 steps over ~1 s, unless a command set a volume meanwhile. A failed step jumps to the end |
 | Tokens | The access token renewed as it lapses, and once on a 401. The refresh token lapses 6 months after the login: `invalid_grant`, Felix says to link again |
 | Failures | 403 `PREMIUM_REQUIRED`: `premium`; 404: `no_speaker`; 429, 5xx, 3 s without an answer: `unreachable`. Pausing what's paused, a 403, is no failure |
 
@@ -112,7 +114,7 @@ Spotify's terms, as of 2026-12-20:
 # hub.toml
 [plugins.spotify]
 speakers = { mac = "MBP-ILIA", kitchen = "Kitchen" }   # node → Spotify Connect device
-duck = 0.2   # the speaker's volume while Felix talks, of its own; 0 pauses
+duck = 0.2   # the speaker's volume while Felix listens and talks, of its own; 0 pauses
 ```
 
 A service, in `felix-sdk`; each method takes the node that asked, and raises `MusicError` with a `MusicFailure`:
@@ -126,8 +128,8 @@ class MusicService(Protocol):
     async def skip(self, node: str, by: int) -> Playing: ...  # 1 next, -1 previous
     async def volume(self, node: str, change: VolumeChange) -> int: ...  # 0–100, as set
     async def playing(self, node: str) -> Playing | None: ...
-    async def duck(self, node: str) -> None: ...  # a turn starts on the node
-    async def unduck(self, node: str) -> None: ...  # it ends
+    async def duck(self, node: str) -> None: ...  # Felix starts listening on the node
+    async def unduck(self, node: str) -> None: ...  # it stops: the window closed
 ```
 
 In `felix-protocol`:
@@ -201,7 +203,9 @@ async def play(args: MusicRequest, ctx: Context) -> MusicPlaying | MusicFailed: 
 | Play by name | A parser for names · the agent | The agent: «Металлику» is Metallica to an LLM, not to a parser, and the matcher hears «включи X» as a device. ~1.2 s more ([agent](agent.md#llm-provider)) |
 | «включи Металлику» against «включи музыку» | Trust the margin · evals | Evals: phrases with names must reach the agent, not `music.resume` |
 | Next and previous | Two commands · one, the direction parsed | One: «следующий трек» and «предыдущий трек» embed too close for the margin, as on and off did |
-| Music while Felix talks | Keep · lower · pause | Lower to `duck`, 20%, from the turn's start to its end: Felix hears the person and the room keeps its mood. From the VPS, the drop comes ~0.3 s after the wake word |
+| Music while Felix talks | Keep · lower · pause | Lower to `duck`, 20%: Felix hears the person and the room keeps its mood |
+| How long it stays low | The turn · until Felix stops listening | Until Felix stops listening (user's ask, 2026-12-20): a follow-up is heard over quiet music too, and the music comes back with «мрм↓», not between answer and follow-up |
+| How it goes down and up | At once · in steps | In steps, a fade rather than a jump (user's ask). Through the Web API each step is a call: down starts ~0.3 s after the name from the VPS, and the Mac's Spotify app adds up to ~1 s of its own. At once and smooth only on the node's own speaker, slice 3 |
 | Volume | The node's · the speaker's, through the service | The speaker's: the music is there. Felix's own voice has no volume yet |
 | Replies | The skill's words · the agent's | The agent words them from the data, as for every command ([agent](agent.md)) |
 
@@ -217,7 +221,7 @@ async def play(args: MusicRequest, ctx: Context) -> MusicPlaying | MusicFailed: 
 | Security: untrusted input, secrets | Tokens in the hub's state, its user's only. PKCE: no client secret; the code at `/setup/callback` is useless without the verifier, which stays on the hub. Titles reach the agent as data |
 | Latency: how long, against which budget | A matched command: one or two Web API calls, ~0.2 s each from the VPS, within the 1 s budget. By name: the agent's ~1.2 s with a command, plus search and play. Measured in evals |
 | Config: what is configurable | `[plugins.spotify] speakers`, `duck`. On by default, as every plugin but drivers: it plays nothing until linked |
-| Tests: how we check it, evals included | The provider against a fake Web API: search, play, resume, a missing speaker, 401, 403, 404, 429, a lapsed refresh token. The skill with the sdk's fake `MusicService`. The flow with `FakeSetup` and a fake token endpoint. Lowering: a turn on a playing node, the volume set mid-turn. Intent evals: each command in `en` and `ru`; phrases with names reach the agent. Agent evals: «включи Металлику» calls `music.play`. Live: the user's account, the Mac's Spotify app |
+| Tests: how we check it, evals included | The provider against a fake Web API: search, play, resume, a missing speaker, 401, 403, 404, 429, a lapsed refresh token. The skill with the sdk's fake `MusicService`. The flow with `FakeSetup` and a fake token endpoint. Lowering: a turn on a playing node, kept low through its follow-up, back on `listen_end`, on a lost link and 30 s after `turn_end` without it; the steps down and up; the volume set mid-turn. Intent evals: each command in `en` and `ru`; phrases with names reach the agent. Agent evals: «включи Металлику» calls `music.play`. Live: the user's account, the Mac's Spotify app |
 | Plugin authors: what they have to write | A `MusicService` provider and, if it needs a login, a setup flow |
 
 ## Out of scope
