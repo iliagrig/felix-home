@@ -38,7 +38,7 @@ flowchart LR
 | Languages | English · Russian · both | Both, English at `/`. A first visit whose browser prefers Russian goes to `/ru/`; the switch is remembered |
 | How it sounds | Text only · recorded answers · a live demo | Recorded answers: they sell the voice and cost nothing per visit. A live demo comes with the browser as a node ([dashboard](dashboard.md#slices), slice 6) |
 | Audio format | Opus · MP3 | MP3, mono 64 kbps: Safari plays Ogg Opus unreliably, and an answer is ~25 KB, loaded on ▶ |
-| Look | The banner's cream · the dashboard's house at dusk | The house at dusk ([dashboard](dashboard.md#decisions)): one brand for both. The cat and the palette live in `web/brand`, which both import |
+| Look | The banner's cream · the dashboard's house at dusk | The house at dusk ([dashboard](dashboard.md#decisions)): one brand for both. The palette, the cat and the house live in `web/brand`, which both import |
 | The cat | A picture · the banner's SVG, animated by CSS | The banner's cat, its CSS states: no animation library, crisp at any size |
 | Script | A framework on every section · islands | Plain HTML, and two islands: the player, the language switch. Under 30 KB of script |
 | Fonts | Google Fonts · in the site | Nunito in the site: Cyrillic, no third party |

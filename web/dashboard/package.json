@@ -11,7 +11,7 @@
     "build": "pnpm gen && vite build"
   },
   "dependencies": {
-    "@fontsource-variable/nunito": "5.3.1",
+    "@felix/brand": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "uqr": "0.1.3"

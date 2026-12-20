@@ -26,6 +26,7 @@ felix-home/
 │   ├── notify/               # phone push, messengers
 │   └── media/                # mpv
 ├── web/                      # TypeScript, one pnpm workspace
+│   ├── brand/                # the palette, the cat, the house: the look the others import
 │   ├── dashboard/            # Felix in a browser: React + Vite, built into felix-hub
 │   └── site/                 # the landing site: Astro, static
 ├── training/                 # tools that make our models, Apache-2.0, each its own uv project
