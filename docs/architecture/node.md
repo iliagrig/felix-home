@@ -212,6 +212,7 @@ What each side keeps, in `$XDG_STATE_HOME/felix/`, `~/.local/state/felix` by def
 |---|---|---|
 | `nodes.json` | Each joined node's name and its token's SHA-256 | The hub on a join; `felix nodes remove` |
 | `invites.json` | Each code's SHA-256 until it's used or 10 minutes pass | `felix invite`; the hub on a join |
+| `browsers.json`, `pairings.json` | The paired browsers and their codes, as above: [dashboard](dashboard.md#pairing) | `felix dashboard`, `felix browsers remove`; the hub on a pairing |
 | `jobs.json` | Replies left for later, such as a timer's end: [jobs](jobs.md) | The hub |
 | `devices.json` | The devices each node reported, so they're known while it's away: [devices](devices.md#api) | The hub, at each report |
 | `local-hub.json` | The hub's URL and a token for nodes on its machine; its user's eyes only | The hub, at each start |

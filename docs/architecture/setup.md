@@ -151,7 +151,7 @@ admin → hub  {"type": "setup_cancel", "flow": "f1"}
 - `node` names where a flow runs; none: the hub. Whoever starts a flow names it, uniquely on its connection; the hub renames flows on a node's link, where several interfaces may meet.
 - A node with flows declares the capability `setup` and sends `setups` after `hello` and after each flow, as it sends `devices`: the hub lists them at once. A node that left since shows with `"online": false`.
 - `setup_cancel` stops a flow; no `setup_end` follows.
-- The admin channel is a second subprotocol on the hub's port, `felix.admin.v1`. It takes the hub's local token, from the hub's files: `felix setup` runs on the hub's machine or in its container. A node's token is refused there, and admin messages on `felix.v1` are a protocol error.
+- The admin channel is a second subprotocol on the hub's port, `felix.admin.v1`. It takes the hub's local token, from the hub's files, so `felix setup` runs on the hub's machine or in its container; or a paired browser's cookie ([dashboard](dashboard.md#pairing)). A node's token is refused there, and admin messages on `felix.v1` are a protocol error.
 
 ## Decisions
 
@@ -181,7 +181,7 @@ admin → hub  {"type": "setup_cancel", "flow": "f1"}
 | Errors: what the user hears, what the logs get | `failed` with the plugin's sentence; an unexpected error names the role whose log has the traceback. The node offline or leaving mid-flow: `mac is offline`. Past `within`: «Nothing came in time: start again», unless the plugin says it in its own words. A wrong answer, such as one outside a field's choices, fails the flow with what was wrong. The CLI exits 1 on any of them |
 | Offline: what works without internet | Setup needs the hub. A flow may need its vendor's cloud: Tuya's QR does |
 | Users: who asked, what they may do | Whoever reads the hub's files. Users and their rights come with the dashboard |
-| Security: untrusted input, secrets | Only the local token opens `felix.admin.v1`; nodes can't send admin messages. Keys a flow gets stay on its role. The hub relays steps without logging them; `secret` fields aren't echoed or logged. A plugin checks what the person typed. Step text is plain text: the dashboard escapes it |
+| Security: untrusted input, secrets | Only the local token or a paired browser opens `felix.admin.v1`; nodes can't send admin messages. Keys a flow gets stay on its role. The hub relays steps without logging them; `secret` fields aren't echoed or logged. A plugin checks what the person typed. Step text is plain text: the dashboard escapes it |
 | Latency: how long, against which budget | A step crosses the hub in one hop: ~0.1 s to a node from the VPS. No budget: a person reads and types |
 | Config: what is configurable | Nothing new: a plugin is enabled as before, `[plugins.tuya]` in `node.toml` |
 | Tests: how we check it, evals included | A flow against the sdk's fake `Setup`. The runner: steps, answers, `within`, cancel, `SetupError`, a crash. The messages' models. The admin channel over a real WebSocket: no token, a node's token, list, relay to a fake node, the interface or node leaving mid-flow. The terminal drawing each kind. End to end: a hub, a node and a fake Tuya cloud, `felix setup tuya` links and the devices reach the hub. Live: the user's Smart Life, from the VPS to the Mac at home |

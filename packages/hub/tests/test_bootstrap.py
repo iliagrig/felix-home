@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import sys
+import webbrowser
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -455,3 +456,57 @@ def test_without_a_timezone_the_home_is_in_the_systems_zone(
     assert bootstrap.main(["chat"]) == 0
     [asked] = model.asked
     assert "Asia/Tokyo" in str(asked.messages[-1])
+
+
+@pytest.mark.parametrize(
+    ("hub", "link"),
+    [
+        ("", r"http://127\.0\.0\.1:8765/#pair=\w{4}-\w{4}"),
+        ('url = "wss://felix.example.com"', r"https://felix\.example\.com/#pair=\w{4}-\w{4}"),
+    ],
+)
+def test_dashboard_prints_a_link_that_pairs_a_browser_and_opens_one_on_this_machine(
+    home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, hub: str, link: str
+) -> None:
+    (home / "felix").mkdir()
+    (home / "felix" / "hub.toml").write_text(f"[hub]\n{hub}\n", "utf-8")
+    shown: list[str] = []
+    monkeypatch.setattr(bootstrap, "_has_screen", lambda: True)
+    monkeypatch.setattr(webbrowser, "open", shown.append)
+    printed = io.StringIO()
+    monkeypatch.setattr(sys, "stdout", printed)
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["dashboard"]) == 0
+    [first, printed_link] = printed.getvalue().splitlines()
+    assert first == "Open within 10 minutes, in the browser that will manage Felix:"
+    assert re.fullmatch(f"  {link}", printed_link)
+    opened = not hub
+    assert shown == ([printed_link.strip()] if opened else [])
+    code = printed_link.rpartition("=")[2]
+    browser, _ = Access(StateFiles(state)).pair(code, "Safari on macOS")
+    assert browser == 1
+
+
+def test_browsers_lists_the_paired_ones_in_the_homes_time_and_removes_one(
+    home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "felix").mkdir()
+    (home / "felix" / "hub.toml").write_text('[hub]\ntimezone = "Asia/Tokyo"\n', "utf-8")
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["browsers"]) == 0
+    assert capsys.readouterr().out == "No browser paired yet; felix dashboard pairs one.\n"
+    noon = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    access = Access(StateFiles(state), now=lambda: noon)
+    safari, token = access.pair(access.pairing_code(), "Safari on macOS")
+    access.pair(access.pairing_code(), "Chrome on Android")
+    access.seen(safari)
+    assert bootstrap.main(["browsers"]) == 0
+    assert bootstrap.main(["browsers", "remove", str(safari)]) == 0
+    assert access.browser(token) is None
+    assert bootstrap.main(["browsers", "remove", str(safari)]) == 1
+    assert capsys.readouterr() == (
+        "1  Safari on macOS    paired 2026-12-14 21:00, seen 2026-12-14 21:00\n"
+        "2  Chrome on Android  paired 2026-12-14 21:00\n"
+        "Removed browser 1: the hub drops it within 10 s.\n",
+        "felix: no browser 1 is paired\n",
+    )

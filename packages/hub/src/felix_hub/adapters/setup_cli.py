@@ -22,6 +22,7 @@ from websockets.typing import Subprotocol
 from felix_protocol import (
     ADMIN_SUBPROTOCOL,
     LARGEST_FRAME,
+    AdminReport,
     SetupAnswer,
     SetupCancel,
     SetupDone,
@@ -29,7 +30,6 @@ from felix_protocol import (
     SetupField,
     SetupForm,
     SetupInfo,
-    SetupReport,
     Setups,
     SetupStart,
     SetupStep,
@@ -43,7 +43,7 @@ HUB: Final = "hub"
 """How `--on` and the listing name the hub."""
 PASTE: Final = "Or paste the address your browser ended on: "
 
-_reports: Final = TypeAdapter[SetupReport](SetupReport)
+_reports: Final = TypeAdapter[AdminReport](AdminReport)
 
 
 class SetupCliError(Exception):
@@ -111,9 +111,14 @@ async def _receive(connection: ClientConnection) -> Setups | SetupStep | SetupEn
     except ConnectionClosed:
         raise SetupCliError(f"the hub closed the connection: {_closed(connection)}") from None
     try:
-        return _reports.validate_json(frame)
+        report = _reports.validate_json(frame)
     except ValidationError:
         raise SetupCliError(f"the hub sent {str(frame)[:60]!r}") from None
+    match report:
+        case Setups() | SetupStep() | SetupEnd():
+            return report
+        case _:  # the rooms and browsers, for the dashboard
+            return await _receive(connection)
 
 
 def _list(setups: Sequence[SetupInfo], terminal: Terminal) -> None:

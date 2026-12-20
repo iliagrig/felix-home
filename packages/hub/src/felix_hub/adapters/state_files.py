@@ -1,5 +1,6 @@
-"""Who may connect, as JSON files in the hub's state directory: `felix invite` and
-`felix nodes`, run beside the hub, change them too. See docs/architecture/node.md#joining."""
+"""Who may connect, as JSON files in the hub's state directory: `felix invite`,
+`felix nodes`, `felix dashboard` and `felix browsers`, run beside the hub, change them too.
+See docs/architecture/node.md#joining and docs/architecture/dashboard.md#pairing."""
 
 import fcntl
 from collections.abc import Iterator
@@ -10,15 +11,18 @@ from typing import Final
 
 from pydantic import TypeAdapter
 
-from felix_hub.application.access import JoinedNode, Records
+from felix_hub.application.access import JoinedNode, PairedBrowser, Records
 from felix_runtime.state import StateError, read_json, write_private
 
 NODES: Final = "nodes.json"
 INVITES: Final = "invites.json"
+BROWSERS: Final = "browsers.json"
+PAIRINGS: Final = "pairings.json"
 LOCK: Final = ".lock"
 
 _nodes: Final = TypeAdapter(dict[str, JoinedNode])
 _invites: Final = TypeAdapter(dict[str, datetime])
+_browsers: Final = TypeAdapter(dict[int, PairedBrowser])
 
 
 class StateFiles:
@@ -29,6 +33,8 @@ class StateFiles:
         return Records(
             nodes=read_json(self._directory / NODES, _nodes) or {},
             invites=read_json(self._directory / INVITES, _invites) or {},
+            browsers=read_json(self._directory / BROWSERS, _browsers) or {},
+            pairings=read_json(self._directory / PAIRINGS, _invites) or {},
         )
 
     @contextmanager
@@ -38,6 +44,8 @@ class StateFiles:
             yield records
             self._write(NODES, _nodes.dump_json(records.nodes, indent=2))
             self._write(INVITES, _invites.dump_json(records.invites, indent=2))
+            self._write(BROWSERS, _browsers.dump_json(records.browsers, indent=2))
+            self._write(PAIRINGS, _invites.dump_json(records.pairings, indent=2))
 
     @contextmanager
     def _locked(self) -> Iterator[None]:

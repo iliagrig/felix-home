@@ -57,7 +57,7 @@ sequenceDiagram
     H-->>B: nodes, setups, browsers
 ```
 
-- A code pairs a browser or joins a node, never both: `invites.json` keeps its kind.
+- A code pairs a browser or joins a node, never both: a browser's waits in `pairings.json`, a node's in `invites.json`.
 - The browser's token is 32 random bytes; the hub keeps its SHA-256 in `browsers.json`, with a name from the User-Agent, when it paired and when it was last seen.
 - The cookie comes with the WebSocket handshake, so the hub refuses a stranger before the socket opens, as it does a node ([joining](node.md#joining)).
 - Removing a browser revokes its token and drops its connection within 10 s.
@@ -72,7 +72,7 @@ felix browsers                # the paired browsers
 felix browsers remove 3       # revoke one
 ```
 
-The link is `[hub] url` as `https`, else the loopback address on the hub's port.
+The link is `[hub] url` as `https`, else the loopback address on the hub's port. Only a loopback link opens by itself, and only on a desktop: on a server, Python's `webbrowser` would start a text browser in the terminal.
 
 HTTP on the hub's port, GET only:
 

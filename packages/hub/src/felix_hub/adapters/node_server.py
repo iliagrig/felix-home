@@ -11,6 +11,7 @@ import sys
 import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import Final, NamedTuple
 from urllib.parse import parse_qsl, urlsplit
@@ -24,14 +25,18 @@ from websockets.frames import CloseCode
 from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
-from felix_hub.adapters.dashboard_files import DashboardFiles
+from felix_hub.adapters.browser_cookie import browser_name, cookie_token, same_origin, set_cookie
+from felix_hub.adapters.dashboard_files import DashboardFiles, respond
 from felix_hub.application.access import (
+    PAIR_FOR,
     Access,
     Admission,
+    AsBrowser,
     AsNode,
     Invited,
     InviteGoneError,
     OnThisMachine,
+    PairingGoneError,
 )
 from felix_hub.application.assistant import Answer
 from felix_hub.application.home import Registry
@@ -43,11 +48,18 @@ from felix_protocol import (
     CALLBACK_PATH,
     LARGEST_FRAME,
     LONGEST_PHRASE,
+    PAIR_HEADER,
+    PAIR_PATH,
     SAMPLE_RATE,
     SUBPROTOCOL,
     Actor,
+    AdminReport,
+    AdminRequest,
     Announce,
     AnnounceEnd,
+    BrowserInfo,
+    BrowserRemove,
+    Browsers,
     Capability,
     DeviceGot,
     Devices,
@@ -56,14 +68,17 @@ from felix_protocol import (
     GetDevice,
     Hello,
     ListenEnd,
+    NodeInfo,
     NodeMessage,
+    Nodes,
+    Pairing,
+    PairStart,
     PhraseEnd,
     PhraseStart,
     SetDevice,
     SetupAnswer,
     SetupCancel,
     SetupEnd,
-    SetupRequest,
     Setups,
     SetupStart,
     SetupStep,
@@ -93,7 +108,7 @@ LISTEN_END_WITHIN: Final = 30.0
 closed."""
 
 _messages: Final = TypeAdapter[NodeMessage](NodeMessage)
-_requests: Final = TypeAdapter[SetupRequest](SetupRequest)
+_requests: Final = TypeAdapter[AdminRequest](AdminRequest)
 _ANSWERS: Final = {"device_set": "set_device", "device_got": "get_device"}
 """What each answer answers."""
 
@@ -128,6 +143,12 @@ class NodeServer:
         """From the handshake until `hello` names the node."""
         self._joined: dict[ServerConnection, tuple[str, str | None]] = {}
         """The name and token of each node connected with the token it got by joining."""
+        self._presence: dict[str, tuple[bool, datetime]] = {}
+        """Each node seen since the hub started: online or not, and since when."""
+        self._admins: dict[ServerConnection, _AdminSession] = {}
+        self._paired: dict[ServerConnection, tuple[int, str]] = {}
+        """The id and token of each browser connected as an admin."""
+        self._browsers_known: frozenset[int] = frozenset()
         self._closing: set[asyncio.Task[None]] = set()
 
     @asynccontextmanager
@@ -192,21 +213,14 @@ class NodeServer:
 
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
         """Turns a node away before the WebSocket opens unless its token admits it; an admin,
-        unless it shows the local token. Answers a browser back from a login, and serves the
-        dashboard's page."""
-        path = urlsplit(request.path)
-        if path.path == CALLBACK_PATH:
-            if self._setup.callback(dict(parse_qsl(path.query))):
-                return connection.respond(HTTPStatus.OK, "Done: back to Felix.\n")
-            return connection.respond(HTTPStatus.NOT_FOUND, "No login waits for this.\n")
+        unless it shows the local token or a paired browser's cookie. Answers a browser's
+        requests for pages."""
         if not _upgrading(request.headers):
-            return self._pages.response(path.path, request.headers)
+            return self._browse(connection, request)
         token = _token(request.headers)
         admission = self._access.admit(token)
-        if _offers(request.headers) == {ADMIN_SUBPROTOCOL} and admission != OnThisMachine():
-            why = "only the hub's local token sets plugins up: run felix setup on its machine"
-            log.info("felix: refused admin %s", _client(connection, request.headers))
-            return connection.respond(HTTPStatus.UNAUTHORIZED, f"{why}\n")
+        if _offers(request.headers) == {ADMIN_SUBPROTOCOL}:
+            return self._admit_admin(connection, request.headers, admission)
         if admission is not None:
             self._admitted[connection] = admission
             return None
@@ -216,10 +230,115 @@ class NodeServer:
         log.log(level, "felix: refused %s: %s", _client(connection, request.headers), why)
         return connection.respond(HTTPStatus.UNAUTHORIZED, f"{why}\n")
 
+    def _browse(self, connection: ServerConnection, request: Request) -> Response:
+        """A browser back from a login, pairing, or after the dashboard's page."""
+        path = urlsplit(request.path)
+        if path.path == CALLBACK_PATH:
+            if self._setup.callback(dict(parse_qsl(path.query))):
+                return connection.respond(HTTPStatus.OK, "Done: back to Felix.\n")
+            return connection.respond(HTTPStatus.NOT_FOUND, "No login waits for this.\n")
+        if path.path == PAIR_PATH:
+            return self._pair(connection, request.headers)
+        return self._pages.response(path.path, request.headers)
+
+    def _admit_admin(
+        self, connection: ServerConnection, headers: Headers, admission: Admission | None
+    ) -> Response | None:
+        """The local token, or a paired browser's cookie from the hub's own page."""
+        if admission == OnThisMachine():
+            self._admitted[connection] = admission
+            return None
+        browser = self._access.browser(cookie_token(headers))
+        if browser is not None and same_origin(headers):
+            self._admitted[connection] = browser
+            return None
+        if _token(headers) is not None:
+            why = "only the hub's local token sets plugins up: run felix setup on its machine"
+        elif browser is not None:
+            why = "another site's page may not manage Felix"
+        else:
+            why = "pair this browser first: run felix dashboard on the hub's machine"
+        log.info("felix: refused admin %s: %s", _client(connection, headers), why)
+        return connection.respond(HTTPStatus.UNAUTHORIZED, f"{why}\n")
+
+    def _pair(self, connection: ServerConnection, headers: Headers) -> Response:
+        """Spends the code the page sends on a cookie for its browser."""
+        name = browser_name(headers.get("User-Agent", ""))
+        try:
+            _, token = self._access.pair(headers.get(PAIR_HEADER, ""), name)
+        except PairingGoneError as error:
+            log.info("felix: refused pairing %s: %s", _client(connection, headers), error)
+            why = f"{error}: run felix dashboard again\n".capitalize()
+            return respond(HTTPStatus.UNAUTHORIZED, why.encode(), "text/plain; charset=utf-8")
+        except StateError as error:
+            _error(f"felix: can't pair {name}: {error}")
+            return respond(HTTPStatus.SERVICE_UNAVAILABLE, b"", "text/plain")
+        _say(f"{name} paired")
+        response = respond(HTTPStatus.NO_CONTENT, b"", "text/plain")
+        response.headers["Set-Cookie"] = set_cookie(token, headers)
+        response.headers["Cache-Control"] = "no-store"
+        self._tell_browsers()
+        return response
+
+    def nodes(self) -> Nodes:
+        """Every node the hub knows: those joined, and those that connected since it started."""
+        infos = []
+        for name in sorted(set(self._access.joined()) | set(self._presence)):
+            online, since = self._presence.get(name, (False, None))
+            infos.append(NodeInfo(name=name, online=online, since=since))
+        return Nodes(nodes=tuple(infos))
+
+    def browsers(self, you: int | None = None) -> Browsers:
+        """The paired browsers, `you` marked."""
+        return Browsers(
+            browsers=tuple(
+                BrowserInfo(
+                    id=browser,
+                    name=paired.name,
+                    paired=paired.paired,
+                    seen=paired.seen,
+                    you=browser == you,
+                )
+                for browser, paired in self._access.browsers().items()
+            )
+        )
+
+    def pairing(self) -> Pairing:
+        """A code for another browser, such as a phone."""
+        return Pairing(code=self._access.pairing_code(), within=PAIR_FOR.total_seconds())
+
+    def remove_browser(self, browser: int) -> None:
+        """Revokes it and drops its connections at once."""
+        if self._access.remove_browser(browser):
+            _say(f"browser {browser} removed")
+        for connection, (paired, _) in list(self._paired.items()):
+            if paired == browser:
+                del self._paired[connection]
+                self._close_soon(connection, "this browser was removed: pair it again")
+        self._tell_browsers()
+
+    def _tell_nodes(self) -> None:
+        if not self._admins:
+            return
+        try:
+            report = self.nodes()
+        except StateError as error:
+            _error(f"felix: can't list the nodes: {error}")
+            return
+        for session in self._admins.values():
+            session.post(report)
+
+    def _tell_browsers(self) -> None:
+        try:
+            self._browsers_known = frozenset(self._access.browsers())
+            for session in self._admins.values():
+                session.post(self.browsers(session.browser))
+        except StateError as error:
+            _error(f"felix: can't list the browsers: {error}")
+
     async def _connected(self, connection: ServerConnection) -> None:
         if connection.subprotocol == ADMIN_SUBPROTOCOL:
-            self._admitted.pop(connection, None)
-            await _AdminSession(connection, self._setup).run()
+            await self._administer(connection)
             return
         try:
             hello = await _hello(connection)
@@ -243,6 +362,23 @@ class NodeServer:
                 await self._serve(connection, hello)
             case _:
                 await self._serve(connection, hello)
+
+    async def _administer(self, connection: ServerConnection) -> None:
+        admission = self._admitted.pop(connection, None)
+        browser = admission.id if isinstance(admission, AsBrowser) else None
+        if browser is not None:
+            self._paired[connection] = (browser, cookie_token(_headers(connection)) or "")
+            with suppress(StateError):
+                self._access.seen(browser)
+        session = _AdminSession(connection, self._setup, self, browser)
+        self._admins[connection] = session
+        if browser is not None:
+            self._tell_browsers()
+        try:
+            await session.run()
+        finally:
+            del self._admins[connection]
+            self._paired.pop(connection, None)
 
     async def _join(
         self, connection: ServerConnection, headers: Headers, invited: Invited, name: str
@@ -268,6 +404,8 @@ class NodeServer:
             self._sessions[name] = session
             self._arrived.notify_all()
         _say(f"{name} connected")
+        self._presence[name] = (True, datetime.now(UTC))
+        self._tell_nodes()
         try:
             await session.run()
         finally:
@@ -276,6 +414,8 @@ class NodeServer:
                 del self._nodes[name]
                 del self._sessions[name]
                 _say(f"{name} disconnected")
+                self._presence[name] = (False, datetime.now(UTC))
+                self._tell_nodes()
 
     async def _drop_revoked(self) -> None:
         """Closes the connections of nodes removed, or joined again elsewhere, since."""
@@ -295,6 +435,19 @@ class NodeServer:
                 _say(f"{name}'s token was revoked")
                 reason = "the hub revoked this node's token; to join again, run felix invite"
                 self._close_soon(connection, reason)
+            self._drop_removed_browsers()
+
+    def _drop_removed_browsers(self) -> None:
+        """Closes browsers `felix browsers remove` revoked, and tells the admins of a change."""
+        try:
+            for connection, (browser, token) in list(self._paired.items()):
+                if self._access.browser(token) != AsBrowser(browser):
+                    del self._paired[connection]
+                    self._close_soon(connection, "this browser was removed: pair it again")
+            if frozenset(self._access.browsers()) != self._browsers_known:
+                self._tell_browsers()
+        except StateError as error:
+            _error(f"felix: can't check the browsers' tokens: {error}")
 
     def _close_soon(self, connection: ServerConnection, reason: str) -> None:
         """In the background: a dead link would hold up the caller."""
@@ -675,20 +828,32 @@ class _Session:
 
 
 class _AdminSession:
-    """An admin interface's connection: it starts setup flows, answers them, cancels them."""
+    """An admin interface's connection: it sees the rooms and browsers, starts setup flows,
+    answers and cancels them, pairs and removes browsers."""
 
-    def __init__(self, connection: ServerConnection, relay: SetupRelay) -> None:
+    def __init__(
+        self,
+        connection: ServerConnection,
+        relay: SetupRelay,
+        server: NodeServer,
+        browser: int | None,
+    ) -> None:
+        """`browser`: the paired browser on the other end; None: `felix setup`."""
         self._connection = connection
         self._relay = relay
+        self._server = server
+        self.browser = browser
         self._outgoing = asyncio.Queue[str]()
 
-    def post(self, message: Setups | SetupStep | SetupEnd) -> None:
+    def post(self, message: AdminReport) -> None:
         self._outgoing.put_nowait(message.model_dump_json())
 
     async def run(self) -> None:
         writing = asyncio.create_task(self._write())
-        self.post(self._relay.listing())
         try:
+            self.post(self._relay.listing())
+            self.post(self._server.nodes())
+            self.post(self._server.browsers(self.browser))
             async for frame in self._connection:
                 match _request(frame):
                     case SetupStart() as start:
@@ -697,9 +862,16 @@ class _AdminSession:
                         self._relay.answer(self, answer)
                     case SetupCancel(flow=flow):
                         self._relay.cancel(self, flow)
+                    case PairStart():
+                        self.post(self._server.pairing())
+                    case BrowserRemove(id=browser):
+                        self._server.remove_browser(browser)
         except ProtocolError as error:
             _error(f"felix: admin {_peer(self._connection)}: protocol error: {error}")
             await _close(self._connection, CloseCode.PROTOCOL_ERROR, str(error))
+        except StateError as error:
+            _error(f"felix: admin {_peer(self._connection)}: {error}")
+            await _close(self._connection, CloseCode.INTERNAL_ERROR, "the hub can't read its state")
         except ConnectionClosed:
             pass
         finally:
@@ -712,7 +884,7 @@ class _AdminSession:
                 await self._connection.send(await self._outgoing.get())
 
 
-def _request(frame: str | bytes) -> SetupStart | SetupAnswer | SetupCancel:
+def _request(frame: str | bytes) -> AdminRequest:
     if isinstance(frame, bytes):
         raise ProtocolError("audio from an admin")
     try:
@@ -736,6 +908,10 @@ def _token(headers: Headers) -> str | None:
     if scheme.lower() != "bearer":
         return None
     return token.strip() or None
+
+
+def _headers(connection: ServerConnection) -> Headers:
+    return connection.request.headers if connection.request else Headers()
 
 
 def _upgrading(headers: Headers) -> bool:
