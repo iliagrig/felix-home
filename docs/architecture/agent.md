@@ -144,7 +144,7 @@ Follow-ups:
 - **For someone else:** the agent calls `ignore` as its first output. The turn ends without `speak`, the window closes, and the hub logs one INFO line without the words. When in doubt, silence: a missed follow-up costs saying «Феликс»; an answer to someone else interrupts them.
 - **Text first:** an `ignore` after text or a command just ends the turn: neither can be taken back.
 - **An announcement** closes the window: a phrase mustn't record it.
-- **The sign:** the Mac prints `still listening…`. A Pi's comes with the Pi node.
+- **The sign:** the Mac prints `still listening…`. A Pi plays nothing yet: [without a terminal](node.md#without-a-terminal).
 
 ## Prompt
 

@@ -207,6 +207,20 @@ What each side keeps, in `$XDG_STATE_HOME/felix/`, `~/.local/state/felix` by def
 - Beyond the home network, tokens cross only TLS, ended by a proxy such as Caddy ([deployment](deployment.md)).
 - A joined hub wins over the local one; `felix-node leave` goes back.
 
+## Without a terminal
+
+A node in a container, as on a [Pi](deployment.md#the-node-on-a-pi), has no keys and nobody reading its console:
+
+- Only the word starts a phrase; a pause ends it. Without a wake word, nothing could start one: the node exits and says why.
+- SIGTERM, as `docker compose down` sends, stops it as Ctrl-D does.
+- Short sounds, made in code, say what the Mac prints:
+
+| When | The Mac prints | A node without a terminal plays |
+|---|---|---|
+| The word is heard | `woke: 0.84` | A short rising chime |
+| The hub couldn't answer, or is unreachable | The reason | A low double beep |
+| The follow-up window opens | `still listening…` | Nothing: a sound after every answer grows tiresome. The speakerphone's light, later |
+
 ## Config
 
 Each role reads its own file in `~/.config/felix/`: the hub `hub.toml`, the node `node.toml` ([config](config.md)). On one Mac, neither is needed. Where the hub is, the node learns by [joining](#joining).
@@ -272,6 +286,8 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 | A refused token | Retry · stop | Stop with the reason, as for a mismatched protocol: retrying can't fix it, and a revoked node goes quiet |
 | Node name | Configured · the computer's name | The computer's name, lowercased, up to its first dot; `[node] name` overrides it |
 | Round trip in the log | Each ping · each turn's line | Each turn's line: a line per ping is 8,640 a day per node, and the link matters during turns. Pings log at debug |
+| Without a terminal | Keys from the console anyway · the word only | The word only: stdin is closed in a container, and its end would mean Ctrl-D |
+| What a headless node says | Nothing · spoken words · short sounds | Short sounds: they need no TTS, so they work when the hub doesn't. Made in code, so no files and no licenses |
 
 ## Checklist
 
@@ -279,7 +295,7 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 |---|---|
 | Languages: what the user says and hears | Doesn't apply: a node carries audio, not words |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A failed stage: the hub prints and logs it, the node gets `failed` and says so. A lost link: the node prints it and reconnects; a phrase without a hub isn't recorded. A protocol error closes the connection with the reason on both sides. A refused token or a stale invite: the node prints why and exits, the hub logs who. A mic that sends only silence: the node says where to allow it |
+| Errors: what the user hears, what the logs get | A failed stage: the hub prints and logs it, the node gets `failed` and says so, by a beep [without a terminal](#without-a-terminal). A lost link: the node prints it and reconnects; a phrase without a hub isn't recorded. A protocol error closes the connection with the reason on both sides. A refused token or a stale invite: the node prints why and exits, the hub logs who. A mic that sends only silence: the node says where to allow it |
 | Offline: what works without internet | A node needs its hub. A hub on the same Mac or at home needs no internet to reach it |
 | Users: who asked, what they may do | The node is the actor: `Actor(node="kitchen")`, proven by its token. Per-user voices come with users |
 | Security: untrusted input, secrets | A token for every node, checked before the WebSocket opens; TLS at a proxy, [above](#joining). The hub keeps tokens and codes as SHA-256; a node keeps its token readable by its user only. Every message is checked against its model; frames over 64 KiB and phrases over 15 s are cut off. Nodes are trusted once connected |
@@ -298,5 +314,6 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 - Opus: if the measured link needs it.
 - Finding the hub on the local network: the invite names it.
 - The messages' JSON Schema for other languages: with the first node in another language, as [0007](../adr/0007-plugins-in-any-language.md) asks.
-- Barge-in: needs echo cancellation.
+- Barge-in: needs echo cancellation, which the Pi's speakerphone brings. Its own design.
+- The speakerphone's light as the sign of listening: through its HID interface, device by device.
 - A command for a node whose link drops: with `tools`, as a job ([0004](../adr/0004-commands-run-as-jobs.md)).

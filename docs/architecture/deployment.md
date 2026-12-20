@@ -1,6 +1,6 @@
 # Deployment
 
-How a role gets onto a machine: as a container image for amd64 and arm64 ([0014](../adr/0014-roles-ship-as-container-images.md)). Today: the hub's image on a VPS behind Caddy, a node at home joined to it.
+How a role gets onto a machine: as a container image for amd64 and arm64 ([0014](../adr/0014-roles-ship-as-container-images.md)). Today: the hub's image on a VPS behind Caddy, and the node's on a Raspberry Pi at home, joined to it.
 
 ## Goal
 
@@ -27,6 +27,19 @@ felix-node: connected to wss://felix.srv.iliagrig.com as mac
 Say "Феликс" or press Enter: talk, a pause: done, Ctrl-D: quit
 listening…
 turn 1: first audio in 0.58 s
+```
+
+```
+pi$ cd /opt/felix   # compose.yaml and node.toml, from deploy/examples/pi-node
+pi$ docker compose run --rm node join wss://felix.srv.iliagrig.com 7KQ2-M9XD
+felix-node: joined wss://felix.srv.iliagrig.com as kitchen
+pi$ docker compose up -d
+pi$ docker compose logs -f
+node-1  | felix-node: connected to wss://felix.srv.iliagrig.com as kitchen
+node-1  | Say "Феликс": talk, a pause: done
+node-1  | woke: 0.84
+node-1  | turn 1: first audio in 0.62 s
+node-1  | still listening…
 ```
 
 The timings are the voice turn's: [voice](voice.md#latency).
@@ -81,6 +94,32 @@ It runs as user 10001, reads its config from `/config/felix/hub.toml`, mounted f
 
 [`deploy/examples/cloud-hub`](../../deploy/examples/cloud-hub/) runs it: `compose.yaml` in a bridge network, locked down as [decided](#decisions), with `hub.toml` and `.env` beside it. Every step, updates included: [the guide](../guides/cloud-hub.md).
 
+## The node on a Pi
+
+What we build and test on; any 64-bit Pi OS machine with a USB sound device runs the same image:
+
+| Part | Pick |
+|---|---|
+| Computer | Raspberry Pi 5, 2 GB, with its 27 W power supply and active cooler |
+| Mic and speaker | One USB speakerphone with echo cancellation in hardware: Jabra Speak2 40 |
+| OS | Raspberry Pi OS Lite, 64-bit, Docker from Docker's own repository |
+
+`deploy/docker/node.Dockerfile` builds `ghcr.io/iliagrig/felix-node` as the hub's is built, [above](#the-image): the same base, user, paths and tags. Its packages are the node's, Silero's and the wake word's; their models ship inside them, so it has no models layer. ALSA's and PortAudio's libraries come from Debian.
+
+```mermaid
+flowchart LR
+    S["Speakerphone<br/>USB"] --> D["/dev/snd"]
+    D --> A["ALSA's default device<br/>ALSA_CARD names the card"]
+    A --> N["felix-node<br/>container"]
+```
+
+- The container gets `/dev/snd` and the `audio` group, nothing else of the host. Pi OS Lite runs no sound server.
+- `ALSA_CARD` in `compose.yaml` names the speakerphone's card, as `aplay -l` shows it. ALSA's default device then goes there and converts rates: 16 kHz in, the TTS's 24 kHz out.
+- The node opens the default devices, as on the Mac: `node.toml` names no device.
+- No terminal, so no keys: the word starts a phrase, and [sounds](node.md#without-a-terminal) say what the Mac prints.
+- Docker starts it at boot and restarts it after a crash; `docker compose down` stops it cleanly.
+- On the Mac, the word and VAD take 0.2 GB and 6% of a core; on the Pi, to measure. With the OS and Docker, ~0.5 GB of the 2.
+
 ## On our VPS
 
 | What | Where |
@@ -134,6 +173,11 @@ A turn through the tunnel, from a 5 s recorded phrase sent in real time five tim
 | How the node reaches it | Open the port · an SSH tunnel · Caddy with `wss://` | Caddy at `felix.srv.iliagrig.com`: no SSH on the node, and the server already serves 443 with certificates. The tunnel was the way in before tokens |
 | TLS | In the hub · at a proxy | At a proxy: [0015](../adr/0015-nodes-join-with-an-invite.md) |
 | Updates | By hand · Watchtower · CI deploys | By hand: one command. Auto-updates need releases first |
+| The Pi | Zero 2 W · 4 · 5 with 1 GB · 5 with 2 GB | 5 with 2 GB: the node and Docker take ~0.5 GB, so 1 GB leaves little room. A Pi 4 costs nearly as much at half the speed; a Zero 2 W's 512 MB barely fits Docker |
+| Mic and speaker | A USB mic and a speaker · a mic HAT · a USB speakerphone | A speakerphone: one plug, mics made for a room, and echo cancellation in hardware, which [barge-in](node.md#out-of-scope) needs. A HAT's driver must follow every kernel |
+| Sound into the container | A sound server's socket · ALSA's devices | ALSA's devices: Pi OS Lite runs no sound server, and one node needs no mixing beyond ALSA's |
+| Which sound device | A setting in `node.toml` · `ALSA_CARD` | `ALSA_CARD`: ALSA's default device converts rates and works for any ALSA program, `aplay` included. The node stays unaware of devices |
+| Starting at boot | A systemd unit · Docker's restart policy | Docker's: `restart: unless-stopped`, as for the hub |
 
 ## Checklist
 
@@ -146,13 +190,13 @@ A turn through the tunnel, from a 5 s recorded phrase sent in real time five tim
 | Users: who asked, what they may do | Each node proves who it is with the token it got by joining ([node](node.md#joining)) |
 | Security: untrusted input, secrets | Only Caddy faces the internet, with TLS; the hub refuses a node without its token. The container runs locked down in its own network, [above](#decisions). Keys live in a root-only file on the server, never in the image or the repo. The state volume holds only the tokens' hashes |
 | Latency: how long, against which budget | One round trip from home on top of the [voice turn](voice.md#latency), while STT and TTS get closer: [above](#latency) |
-| Config: what is configurable | `hub.toml` and `.env` beside `compose.yaml`, `[hub] url` the proxy's address; the image tag; the proxy's site |
-| Tests: how we check it, evals included | CI on amd64 and arm64: `poe check`, then the image built and smoke-tested on each, tokens included. By hand: the hub on the VPS, ten phrases from home through Caddy |
+| Config: what is configurable | `hub.toml` and `.env` beside `compose.yaml`, `[hub] url` the proxy's address; the image tag; the proxy's site. On the Pi: `node.toml` and `ALSA_CARD` beside its `compose.yaml` |
+| Tests: how we check it, evals included | CI on amd64 and arm64: `poe check`, then each image built and smoke-tested on each, tokens included; the node's joins the hub's and starts without a sound card. By hand: the hub on the VPS, ten phrases from the Pi through Caddy, its CPU and memory from `docker stats` |
 | Plugin authors: what they have to write | A plugin fetches its models when its provider starts, so `felix prepare` bakes them in. At runtime the file system is read-only. A Python plugin outside the repo gets a derived image ([0014](../adr/0014-roles-ship-as-container-images.md)) |
 
 ## Out of scope
 
-- The node's image: with the Pi, where audio devices go into the container.
+- Setting up the Pi itself: the OS, Wi-Fi and Docker are steps in its guide, `docs/guides/pi-node.md`, written with the code.
 - Releases, version tags and auto-updates.
 - Deploying from CI.
 - Backups: losing the state volume only means the nodes join again.
