@@ -179,6 +179,11 @@ class HubLink:
     def online(self) -> bool:
         return self._connection is not None
 
+    @property
+    def url(self) -> str:
+        """The hub's, as last dialed."""
+        return self._url
+
     async def run(self) -> NoReturn:
         """Keeps a connection to the hub; ends only by raising `HubRefusedError`."""
         retry = FIRST_RETRY

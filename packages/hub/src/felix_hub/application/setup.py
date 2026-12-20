@@ -5,8 +5,10 @@ See docs/architecture/setup.md.
 
 import itertools
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
+from urllib.parse import parse_qsl, urlsplit
 
 from felix_protocol import (
     SetupAnswer,
@@ -16,6 +18,7 @@ from felix_protocol import (
     Setups,
     SetupStart,
     SetupStep,
+    SetupWait,
 )
 from felix_runtime.setup import SetupRunner
 
@@ -57,6 +60,8 @@ class SetupRelay:
         self._flows: dict[str, _Relayed] = {}
         """By the hub's own id for each flow: admins' ids may clash on a node's link."""
         self._ids = (str(number) for number in itertools.count(1))
+        self._logins: dict[str, str] = {}
+        """The hub's flow id for each `state` a login step's link carries, while it waits."""
 
     def listing(self) -> Setups:
         listed = list(self._local.setups().setups) if self._local else []
@@ -120,6 +125,19 @@ class SetupRelay:
         elif self._local is not None:
             self._local.answer(renamed)
 
+    def callback(self, query: Mapping[str, str]) -> bool:
+        """A browser came back from a login: its query goes to the flow whose `state` it
+        carries. False if none waits for it."""
+        flow = self._logins.pop(query.get("state", ""), None)
+        if flow is None or (relayed := self._flows.get(flow)) is None:
+            return False
+        answer = SetupAnswer(flow=flow, values=dict(query))
+        if relayed.link is not None:
+            relayed.link.post_setup(answer)
+        elif self._local is not None:
+            self._local.answer(answer)
+        return True
+
     def cancel(self, admin: Admin, flow: str) -> None:
         if (ours := self._ours(admin, flow)) is not None:
             self._stop(ours)
@@ -132,6 +150,7 @@ class SetupRelay:
 
     def _stop(self, flow: str) -> None:
         relayed = self._flows.pop(flow)
+        self._forget_logins(flow)
         if relayed.link is not None:
             relayed.link.post_setup(SetupCancel(flow=flow))
         elif self._local is not None:
@@ -146,6 +165,18 @@ class SetupRelay:
         return None
 
     def _forward(self, flow: str, relayed: _Relayed, message: SetupStep | SetupEnd) -> None:
-        if isinstance(message, SetupEnd):
-            self._flows.pop(flow, None)
+        self._forget_logins(flow)  # a step or an end follows the login
+        match message:
+            case SetupEnd():
+                self._flows.pop(flow, None)
+            case SetupStep(step=SetupWait(login=True, link=str(link))) if state := _state(link):
+                self._logins[state] = flow
         relayed.admin.post(message.model_copy(update={"flow": relayed.flow}))
+
+    def _forget_logins(self, flow: str) -> None:
+        for state in [state for state, waiting in self._logins.items() if waiting == flow]:
+            del self._logins[state]
+
+
+def _state(link: str) -> str | None:
+    return dict(parse_qsl(urlsplit(link).query)).get("state")

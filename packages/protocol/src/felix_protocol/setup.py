@@ -10,6 +10,8 @@ from typing import Annotated, Final, Literal
 from pydantic import BaseModel, Field
 
 ADMIN_SUBPROTOCOL: Final = "felix.admin.v1"
+CALLBACK_PATH: Final = "/setup/callback"
+"""Where on the hub's port a login in the browser comes back to."""
 
 type FlowId = Annotated[str, Field(min_length=1, max_length=64)]
 """Chosen by whoever starts the flow: unique on its connection."""
@@ -59,6 +61,9 @@ class SetupWait(BaseModel, frozen=True):
     link: Text | None = None
     within: float | None = Field(default=None, gt=0)
     """Seconds the plugin waits at most."""
+    login: bool = False
+    """`link` logs in in the browser, which comes back to the hub; the interface offers a field to
+    paste the address the browser ended on, for when that page doesn't open."""
 
 
 class SetupDone(BaseModel, frozen=True):
@@ -111,7 +116,8 @@ class SetupStep(BaseModel, frozen=True):
 
 
 class SetupAnswer(BaseModel, frozen=True):
-    """To the last `form`: a value for each of its fields."""
+    """To the last `form`: a value for each of its fields. To a `login`: the query the browser
+    came back with, or `address`, the one it ended on, pasted."""
 
     type: Literal["setup_answer"] = "setup_answer"
     flow: FlowId

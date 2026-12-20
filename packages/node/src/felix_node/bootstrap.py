@@ -24,7 +24,7 @@ from felix_runtime.devices import start_drivers
 from felix_runtime.files import default_path, read_env, read_file, shown
 from felix_runtime.logs import to_stderr
 from felix_runtime.plugins import ENTRY_POINT_GROUP, StartupError, load_plugins
-from felix_runtime.setup import SetupRunner
+from felix_runtime.setup import SetupRunner, callback_of
 from felix_runtime.state import (
     LOCAL_HUB,
     HubKey,
@@ -118,7 +118,13 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
             _warn(config, f"{name} is off: {why}")
         await link.refresh()
 
-    setup = SetupRunner(plugins, config, node=config.node.name, after=started_anew)
+    setup = SetupRunner(
+        plugins,
+        config,
+        node=config.node.name,
+        after=started_anew,
+        redirect_uri=lambda: callback_of(link.url),  # the hub it's linked to now
+    )
     capabilities = (
         AUDIO
         | ({Capability.DEVICES} if drivers.enabled else set())

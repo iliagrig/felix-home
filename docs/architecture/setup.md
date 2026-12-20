@@ -93,10 +93,10 @@ query = await setup.login(authorize_url(answer["client_id"], challenge), within=
 tokens = await exchange(query["code"], verifier)  # the verifier never left the hub
 ```
 
-- `setup.redirect_uri` is the table's: `[hub] url` as `https`, else the loopback address on the hub's port.
-- `setup.login(link, text=, within=)` adds a fresh `state` to the link, shows a `wait` with `"login": true`, and returns the query the browser came back with.
-- The hub reads `state` from a login step's link as it relays it. Its `/setup/callback` hands a matching query to that flow as a `setup_answer`, to a node too, and answers «Done: back to Felix»; any other gets 404.
-- A pasted address comes as `setup_answer {"address": "…"}`: the role takes the query from it and checks `state`.
+- `setup.redirect_uri` is the table's: `[hub] url` as `https`, else the loopback address on the hub's port. On a node, the same of the hub it dialed.
+- `setup.login(link, text=, within=)` adds a fresh `state` to the link, shows a `wait` with `"login": true`, and returns the query the browser came back with, `state` left out.
+- The hub reads `state` from a login step's link as it relays it. Its `/setup/callback` hands a matching query to that flow as a `setup_answer`, to a node too, once, and answers «Done: back to Felix»; any other gets 404.
+- A pasted address comes as `setup_answer {"address": "…"}`: the role takes the query from it and checks `state`. Another login's fails the flow.
 
 ## API
 
@@ -126,7 +126,7 @@ def status() -> str | None:
 - `setup.wait(text, awaitable, qr=, link=, within=)` shows the step, awaits the plugin's own awaitable, returns its result. Past `within`, it raises TimeoutError: the flow fails, unless the plugin catches it to say why in its own words.
 - `SetupError("…")` ends the flow as `failed` with that sentence. Anything else: `tuya failed: see mac's log`, the traceback in that log.
 - The flow and its status ask for their parameters by type, as a command does ([config](config.md#api)).
-- In a plugin's tests, `felix_sdk.testing.FakeSetup` answers its forms and keeps its steps.
+- In a plugin's tests, `felix_sdk.testing.FakeSetup` answers its forms and logins and keeps its steps.
 
 The CLI:
 

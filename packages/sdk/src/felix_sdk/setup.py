@@ -23,6 +23,11 @@ class SetupError(Exception):
 class Setup(Protocol):
     """How a flow talks to the person, in whatever interface they use."""
 
+    @property
+    def redirect_uri(self) -> str:
+        """Where a `login` comes back to, on the hub: the person registers it with the vendor."""
+        ...
+
     async def form(
         self,
         *fields: SetupField,
@@ -46,6 +51,16 @@ class Setup(Protocol):
         """Shows `text`, a `qr` to scan or a `link` to open while `until` runs; returns its result.
 
         Past `within` seconds, cancels it and raises TimeoutError.
+        """
+        ...
+
+    async def login(
+        self, link: str, *, text: str = "Log in and allow Felix", within: float | None = None
+    ) -> dict[str, str]:
+        """Shows `text` and `link`, a fresh `state` added to it; returns the query the browser came
+        back to `redirect_uri` with, each parameter once, `state` checked and left out.
+
+        Past `within` seconds, raises TimeoutError.
         """
         ...
 

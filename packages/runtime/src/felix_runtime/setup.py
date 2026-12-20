@@ -5,10 +5,13 @@ See docs/architecture/setup.md.
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+import secrets
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Final
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from felix_protocol import (
+    CALLBACK_PATH,
     SetupAnswer,
     SetupDone,
     SetupEnd,
@@ -31,9 +34,20 @@ type Send = Callable[[SetupStep | SetupEnd], Awaitable[None]]
 """Where a flow's steps go: to the hub, or from the hub to an admin. A lost link raises."""
 type After = Callable[[str], Awaitable[None]]
 """Runs once a plugin's flow is done, given its name: starts its providers anew."""
+type RedirectUri = Callable[[], str]
+"""Where a login comes back to, on the hub: asked as a flow needs it."""
 
 REPLACED: Final = "Started again elsewhere"
 LATE: Final = "Nothing came in time: start again"
+NOT_THIS_LOGIN: Final = "That address isn't this login's: start again, and paste the last one"
+
+
+def callback_of(url: str) -> str:
+    """Where a login comes back to on the hub that `url`, ws or wss, reaches."""
+    parts = urlsplit(url)
+    return urlunsplit(
+        ("https" if parts.scheme == "wss" else "http", parts.netloc, CALLBACK_PATH, "", "")
+    )
 
 
 class SetupRunner:
@@ -44,8 +58,10 @@ class SetupRunner:
         *,
         node: str | None = None,
         after: After | None = None,
+        redirect_uri: RedirectUri | None = None,
     ) -> None:
-        """The flows of the plugins `config` enables, on `node`; None: on the hub."""
+        """The flows of the plugins `config` enables, on `node`; None: on the hub. Without
+        `redirect_uri`, a login fails."""
         self._flows = {
             plugin.name: plugin.setup_flow.configured(config.plugins[plugin.name])
             for plugin in plugins
@@ -54,6 +70,7 @@ class SetupRunner:
         self._node = node
         self._where = "the hub" if node is None else node
         self._after = after
+        self._redirect_uri = redirect_uri
         self._running: dict[str, _Flow] = {}
         """By flow id."""
         self._tasks: set[asyncio.Task[None]] = set()
@@ -78,7 +95,7 @@ class SetupRunner:
             return
         for other in [f for f in self._running.values() if f.plugin == start.plugin]:
             self._stop(other.id, SetupFailed(text=REPLACED))
-        running = _Flow(start.flow, start.plugin, flow, send, self._where)
+        running = _Flow(start.flow, start.plugin, flow, send, self._where, self._redirect_uri)
         self._running[start.flow] = running
         self._spawn(self._run(running))
 
@@ -131,16 +148,25 @@ class SetupRunner:
 
 
 class _Flow:
-    """One run of a plugin's flow, as its `Setup`: forms go out, answers come back."""
+    """One run of a plugin's flow, as its `Setup`: forms and logins go out, answers come back."""
 
-    def __init__(self, id_: str, plugin: str, flow: SetupFlow, send: Send, where: str) -> None:
+    def __init__(  # noqa: PLR0913, PLR0917 - the flow, then where it runs and talks
+        self,
+        id_: str,
+        plugin: str,
+        flow: SetupFlow,
+        send: Send,
+        where: str,
+        redirect_uri: RedirectUri | None,
+    ) -> None:
         self.id = id_
         self.plugin = plugin
         self._flow = flow
         self._send = send
         self._where = where
+        self._redirect_uri = redirect_uri
         self._answer: asyncio.Future[dict[str, str]] | None = None
-        """While a form waits."""
+        """While a form or a login waits."""
         self._late = False
         """A wait ran past its time."""
         self._task: asyncio.Task[object] | None = None
@@ -181,9 +207,15 @@ class _Flow:
 
     def answered(self, values: dict[str, str]) -> None:
         if self._answer is None or self._answer.done():
-            log.info("setup: %s: an answer without a form", self.plugin)
+            log.info("setup: %s: an answer without a form or a login", self.plugin)
             return
         self._answer.set_result(values)
+
+    @property
+    def redirect_uri(self) -> str:
+        if self._redirect_uri is None:
+            raise SetupError(f"A login can't come back to {self._where}")
+        return self._redirect_uri()
 
     async def form(
         self,
@@ -218,6 +250,23 @@ class _Flow:
             finally:
                 self._late = limit.expired()
 
+    async def login(
+        self, link: str, *, text: str = "Log in and allow Felix", within: float | None = None
+    ) -> dict[str, str]:
+        state = secrets.token_urlsafe(16)
+        step = SetupWait(text=text, link=_with_state(link, state), within=within, login=True)
+        self._answer = answer = asyncio.get_running_loop().create_future()
+        try:
+            await self._send(SetupStep(flow=self.id, step=step))
+            async with asyncio.timeout(within) as limit:
+                try:
+                    given = await answer
+                finally:
+                    self._late = limit.expired()
+        finally:
+            self._answer = None
+        return _query(given, state)
+
 
 def _checked(fields: Sequence[SetupField], given: dict[str, str]) -> dict[str, str]:
     answers = {}
@@ -229,6 +278,21 @@ def _checked(fields: Sequence[SetupField], given: dict[str, str]) -> dict[str, s
             raise SetupError(f"«{value}» isn't one of the choices for «{field.label}»")
         answers[field.name] = value
     return answers
+
+
+def _with_state(link: str, state: str) -> str:
+    parts = urlsplit(link)
+    query = [(name, value) for name, value in parse_qsl(parts.query) if name != "state"]
+    return urlunsplit(parts._replace(query=urlencode([*query, ("state", state)])))
+
+
+def _query(given: Mapping[str, str], state: str) -> dict[str, str]:
+    """The query the browser came back with, from the hub or as the address it ended on."""
+    if "address" in given:
+        given = dict(parse_qsl(urlsplit(given["address"].strip()).query))
+    if not secrets.compare_digest(given.get("state", "").encode(), state.encode()):
+        raise SetupError(NOT_THIS_LOGIN)
+    return {name: value for name, value in given.items() if name != "state"}
 
 
 async def _send(send: Send, message: SetupStep | SetupEnd) -> None:

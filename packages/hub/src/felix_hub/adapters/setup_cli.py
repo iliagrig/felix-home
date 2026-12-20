@@ -7,7 +7,9 @@ import asyncio
 import getpass
 import io
 import sys
+import threading
 from collections.abc import Callable, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Final, TextIO
 
@@ -39,6 +41,7 @@ FLOW: Final = "1"
 """The one flow this command runs."""
 HUB: Final = "hub"
 """How `--on` and the listing name the hub."""
+PASTE: Final = "Or paste the address your browser ended on: "
 
 _reports: Final = TypeAdapter[SetupReport](SetupReport)
 
@@ -152,6 +155,8 @@ async def _follow(connection: ClientConnection, terminal: Terminal) -> int:
                 await connection.send(SetupAnswer(flow=FLOW, values=values).model_dump_json())
             case SetupStep(step=SetupWait() as wait):
                 _show_wait(wait, terminal)
+                if wait.login:
+                    _take_paste(connection, terminal)
             case SetupEnd(step=SetupDone() as done):
                 terminal.say(done.text + (":" if done.table else "."))
                 _table(done.table, terminal)
@@ -197,6 +202,24 @@ def _show_wait(wait: SetupWait, terminal: Terminal) -> None:
         terminal.out.write(drawn.getvalue())
     if wait.link:
         terminal.say(f"  {wait.link}")
+
+
+def _take_paste(connection: ClientConnection, terminal: Terminal) -> None:
+    """Reads a pasted address while the hub waits for the browser. In a daemon thread: input
+    can't be cancelled, so a browser that comes back first leaves it waiting until the exit."""
+    loop = asyncio.get_running_loop()
+
+    def read() -> None:
+        try:
+            address = terminal.ask(PASTE).strip()
+        except EOFError:
+            return
+        if address:
+            answer = SetupAnswer(flow=FLOW, values={"address": address}).model_dump_json()
+            with suppress(RuntimeError):  # the loop is closed: the flow ended meanwhile
+                asyncio.run_coroutine_threadsafe(connection.send(answer), loop)
+
+    threading.Thread(target=read, name="paste", daemon=True).start()
 
 
 def _table(rows: Sequence[Sequence[str]], terminal: Terminal, *, indent: str = "  ") -> None:

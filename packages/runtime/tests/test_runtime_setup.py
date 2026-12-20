@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from pydantic import BaseModel
@@ -20,7 +21,7 @@ from felix_protocol import (
     SetupWait,
 )
 from felix_runtime.config import Config, load
-from felix_runtime.setup import LATE, REPLACED, SetupRunner
+from felix_runtime.setup import LATE, NOT_THIS_LOGIN, REPLACED, SetupRunner, callback_of
 from felix_sdk import Plugin, Setup, SetupError
 
 CODE = SetupField(name="code", label="User code")
@@ -62,13 +63,18 @@ def config(plugins: Sequence[Plugin], data: dict[str, Any]) -> Config:
     return load(plugins, data, {}, role="node", tables=Tables)[1]
 
 
-def runner(*plugins: Plugin, after: list[str] | None = None) -> SetupRunner:
+def runner(
+    *plugins: Plugin, after: list[str] | None = None, redirect_uri: str | None = None
+) -> SetupRunner:
     async def started(name: str) -> None:
         if after is not None:
             after.append(name)
 
     tables: dict[str, Any] = {"plugins": {plugin.name: {} for plugin in plugins}}
-    return SetupRunner(plugins, config(plugins, tables), node="mac", after=started)
+    back = None if redirect_uri is None else (lambda: redirect_uri)
+    return SetupRunner(
+        plugins, config(plugins, tables), node="mac", after=started, redirect_uri=back
+    )
 
 
 class Interface:
@@ -231,3 +237,105 @@ def test_a_stray_answer_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
     runner(tuya()).answer(SetupAnswer(flow="f9", values={}))
     assert "flow f9, which isn't running" in caplog.text
+
+
+CALLBACK = "http://127.0.0.1:8765/setup/callback"
+
+
+def spotify() -> Plugin:
+    plugin = Plugin("spotify")
+
+    @plugin.setup
+    async def link(setup: Setup) -> SetupDone:
+        authorize = (
+            f"https://accounts.example/authorize?client_id=c&redirect_uri={setup.redirect_uri}"
+        )
+        query = await setup.login(authorize, text="Log in to Spotify", within=0.05)
+        return SetupDone(text=" ".join(f"{name}={value}" for name, value in sorted(query.items())))
+
+    return plugin
+
+
+class Browser(Interface):
+    """Logs in on each login step: comes back with what `back` makes of its `state`."""
+
+    def __init__(self, runner: SetupRunner, back: Callable[[str], dict[str, str]] | None) -> None:
+        super().__init__(runner, "f1")
+        self.back = back
+
+    async def send(self, message: Sent) -> None:
+        await super().send(message)
+        match message:
+            case SetupStep(step=SetupWait(login=True, link=str(link))) if self.back:
+                state = dict(parse_qsl(urlsplit(link).query))["state"]
+                answer = SetupAnswer(flow=self.flow, values=self.back(state))
+                asyncio.get_running_loop().call_soon(self.runner.answer, answer)
+
+
+async def logged_in(runner: SetupRunner, back: Callable[[str], dict[str, str]] | None) -> Browser:
+    browser = Browser(runner, back)
+    runner.start(SetupStart(flow="f1", plugin="spotify"), browser.send)
+    await browser.ended.wait()
+    return browser
+
+
+def test_a_login_adds_its_state_and_gets_the_query_the_browser_came_back_with() -> None:
+    browser = run(lambda: logged_in(runner(spotify(), redirect_uri=CALLBACK), came_back))
+    [step, end] = browser.steps
+    assert isinstance(step, SetupWait)
+    assert (step.text, step.login, step.within) == ("Log in to Spotify", True, 0.05)
+    query = dict(parse_qsl(urlsplit(step.link or "").query))
+    assert query.keys() == {"client_id", "redirect_uri", "state"}
+    assert query["redirect_uri"] == CALLBACK
+    assert len(query["state"]) >= 20
+    assert end == SetupDone(text="code=c0de")
+
+
+def came_back(state: str) -> dict[str, str]:
+    return {"code": "c0de", "state": state}
+
+
+def test_a_pasted_address_is_read_as_the_browsers_query() -> None:
+    def pasted(state: str) -> dict[str, str]:
+        return {"address": f" {CALLBACK}?code=c0de&state={state} "}
+
+    browser = run(lambda: logged_in(runner(spotify(), redirect_uri=CALLBACK), pasted))
+    assert browser.steps[-1] == SetupDone(text="code=c0de")
+
+
+@pytest.mark.parametrize(
+    "back",
+    [
+        lambda _: {"address": f"{CALLBACK}?code=c0de&state=another"},
+        lambda _: {"address": "Ünïcode"},
+        lambda _: {"code": "c0de"},
+    ],
+    ids=["another login's", "no address", "no state"],
+)
+def test_an_address_from_another_login_fails_the_flow(
+    back: Callable[[str], dict[str, str]],
+) -> None:
+    browser = run(lambda: logged_in(runner(spotify(), redirect_uri=CALLBACK), back))
+    assert browser.steps[-1] == SetupFailed(text=NOT_THIS_LOGIN)
+
+
+def test_a_login_past_its_time_fails_the_flow() -> None:
+    browser = run(lambda: logged_in(runner(spotify(), redirect_uri=CALLBACK), None))
+    assert browser.steps[-1] == SetupFailed(text=LATE)
+
+
+def test_a_login_fails_where_nothing_can_come_back() -> None:
+    browser = run(lambda: logged_in(runner(spotify()), came_back))
+    assert browser.steps == [SetupFailed(text="A login can't come back to mac")]
+
+
+@pytest.mark.parametrize(
+    ("hub", "callback"),
+    [
+        ("wss://felix.example.com", "https://felix.example.com/setup/callback"),
+        ("wss://felix.example.com/felix", "https://felix.example.com/setup/callback"),
+        ("ws://127.0.0.1:8765", "http://127.0.0.1:8765/setup/callback"),
+    ],
+)
+def test_a_login_comes_back_through_the_hubs_address(hub: str, callback: str) -> None:
+    assert callback_of(hub) == callback

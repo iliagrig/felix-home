@@ -62,7 +62,7 @@ The hub's file has one table per part:
 | Table | Holds |
 |---|---|
 | `version` | The schema version, 1 |
-| `[hub]` | `language`; `timezone`, which commands get as `ctx.zone`; `listen` and `url`: where nodes connect and what `felix invite` tells them ([node](node.md#config)) |
+| `[hub]` | `language`; `timezone`, which commands get as `ctx.zone`; `listen` and `url`: where nodes connect and what `felix invite` tells them ([node](node.md#config)); a login in the browser comes back through `url` ([setup](setup.md#a-login-in-the-browser)) |
 | `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]`, `language_model = ["anthropic"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
 | `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |
 

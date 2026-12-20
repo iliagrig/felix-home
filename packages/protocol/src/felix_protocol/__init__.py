@@ -106,6 +106,7 @@ from felix_protocol.replies import (
 )
 from felix_protocol.setup import (
     ADMIN_SUBPROTOCOL,
+    CALLBACK_PATH,
     FlowId,
     SetupAnswer,
     SetupCancel,
@@ -129,6 +130,7 @@ from felix_protocol.times import WEEKDAYS, TwelveHour, Weekday, Weekdays
 
 __all__ = [
     "ADMIN_SUBPROTOCOL",
+    "CALLBACK_PATH",
     "LARGEST_FRAME",
     "LONGEST_PHRASE",
     "REPLY_KINDS",
