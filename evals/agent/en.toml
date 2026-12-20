@@ -28,7 +28,7 @@
 "how long is left on my timer" = [{ "timers.left" = {} }]
 "cancel the timer" = [{ "timers.cancel" = {} }]
 "what's the date a week from today" = [{ "clock.date" = { day = "+7" } }]
-"play Abbey Road by the Beatles" = [{ "music.play" = { query = "Abbey Road", kind = "album" } }]
+"play Metallica" = [{ "music.play" = { query = "Metallica", kind = "artist" } }]
 
 # After a conversation: the agent answers `before` first, then the phrase that leans on it.
 
