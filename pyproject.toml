@@ -49,6 +49,11 @@ help = "Install the web's packages, as pnpm-lock.yaml pins them: needs Node"
 shell = "npx --yes pnpm@12.30.1 install --frozen-lockfile --reporter=silent"
 cwd = "web"
 
+[tool.poe.tasks.web-schema]
+help = "Write the admin channel's JSON Schema, which the dashboard's types come from"
+shell = """python -c 'import json; from felix_protocol import admin_schema; \
+print(json.dumps(admin_schema(), indent=2))' > web/dashboard/src/protocol/admin.schema.json"""
+
 [tool.poe.tasks.web]
 help = "Build the dashboard into the hub's package, which serves it"
 sequence = [{ ref = "web-install" }, { shell = "npx --yes pnpm@12.30.1 run build", cwd = "web" }]
