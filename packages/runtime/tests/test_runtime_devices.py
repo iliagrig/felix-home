@@ -129,3 +129,23 @@ def test_a_driver_that_cant_start_is_left_out_with_why() -> None:
     )
     assert not drivers
     assert failed == {"tuya": "device driver tuya failed to start: not linked: run felix-tuya link"}
+
+
+def test_a_driver_left_out_starts_once_set_up() -> None:
+    linked = {"now": False}
+    driver = FakeDriver()
+    plugin = Plugin("tuya")
+
+    @plugin.provider
+    def start() -> DeviceDriver:
+        if not linked["now"]:
+            raise RuntimeError("not linked")
+        return driver
+
+    drivers, failed = start_drivers([plugin], config([plugin], {"plugins": {"tuya": {}}}))
+    assert (bool(drivers), set(drivers.enabled), set(failed)) == (False, {"tuya"}, {"tuya"})
+    assert drivers.restart("tuya") == "device driver tuya failed to start: not linked"
+    linked["now"] = True
+    assert drivers.restart("tuya") is None
+    assert asyncio.run(drivers.devices()) == [LAMP.model_copy(update={"id": "tuya:bf3a"})]
+    assert drivers.restart("hue") is None  # not enabled here: nothing to start

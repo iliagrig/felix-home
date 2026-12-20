@@ -167,7 +167,7 @@ admin → hub  {"type": "setup_cancel", "flow": "f1"}
 |---|---|
 | Languages: what the user says and hears | Steps in English, the plugin's words. Translations with the dashboard, [above](#decisions). Names from vendors' apps as they are |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | `failed` with the plugin's sentence; an unexpected error names the role whose log has the traceback. The node offline or leaving mid-flow: `mac is offline`. Past `within`: the plugin's sentence. The CLI exits 1 on any of them |
+| Errors: what the user hears, what the logs get | `failed` with the plugin's sentence; an unexpected error names the role whose log has the traceback. The node offline or leaving mid-flow: `mac is offline`. Past `within`: «Nothing came in time: start again», unless the plugin says it in its own words. A wrong answer, such as one outside a field's choices, fails the flow with what was wrong. The CLI exits 1 on any of them |
 | Offline: what works without internet | Setup needs the hub. A flow may need its vendor's cloud: Tuya's QR does |
 | Users: who asked, what they may do | Whoever reads the hub's files. Users and their rights come with the dashboard |
 | Security: untrusted input, secrets | Only the local token opens `felix.admin.v1`; nodes can't send admin messages. Keys a flow gets stay on its role. The hub relays steps without logging them; `secret` fields aren't echoed or logged. A plugin checks what the person typed. Step text is plain text: the dashboard escapes it |

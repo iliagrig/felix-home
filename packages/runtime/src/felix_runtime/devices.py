@@ -1,7 +1,7 @@
 """A role's device drivers, under one set of ids. See docs/architecture/devices.md."""
 
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 
 from felix_runtime.config import Config
 from felix_runtime.plugins import StartupError, create
@@ -13,11 +13,32 @@ log = logging.getLogger(__name__)
 class Drivers:
     """Every enabled driver's devices, each as `<driver>:<its id>`."""
 
-    def __init__(self, drivers: Mapping[str, DeviceDriver]) -> None:
+    def __init__(
+        self,
+        drivers: Mapping[str, DeviceDriver],
+        *,
+        enabled: Collection[str] = (),
+        start: Callable[[str], DeviceDriver] | None = None,
+    ) -> None:
+        """`enabled`: the drivers the config names, started or not; `start` starts one anew."""
         self._drivers = dict(drivers)
+        self.enabled = frozenset(enabled) | self._drivers.keys()
+        self._start = start
 
     def __bool__(self) -> bool:
+        """Whether any driver runs."""
         return bool(self._drivers)
+
+    def restart(self, name: str) -> str | None:
+        """Starts the driver anew, as after its setup; why it can't, if it can't."""
+        if name not in self.enabled or self._start is None:
+            return None
+        try:
+            self._drivers[name] = self._start(name)
+        except StartupError as error:
+            self._drivers.pop(name, None)
+            return str(error)
+        return None
 
     async def devices(self) -> list[Device]:
         """A driver that fails is logged and left out: the others' devices still work."""
@@ -62,19 +83,24 @@ class Drivers:
 
 def start_drivers(plugins: Sequence[Plugin], config: Config) -> tuple[Drivers, dict[str, str]]:
     """Every enabled driver; those that can't start are left out, with why, by name."""
+    providers = {
+        plugin.name: provider
+        for plugin in plugins
+        if (provider := plugin.providers.get(DeviceDriver)) is not None
+        and plugin.name in config.plugins
+    }
+
+    def start(name: str) -> DeviceDriver:
+        driver = create((name, providers[name]), config)
+        if not isinstance(driver, DeviceDriver):
+            raise StartupError(f"device driver {name} doesn't implement DeviceDriver")
+        return driver
+
     drivers: dict[str, DeviceDriver] = {}
     failed: dict[str, str] = {}
-    for plugin in plugins:
-        provider = plugin.providers.get(DeviceDriver)
-        if provider is None or plugin.name not in config.plugins:
-            continue
+    for name in providers:
         try:
-            driver = create((plugin.name, provider), config)
+            drivers[name] = start(name)
         except StartupError as error:
-            failed[plugin.name] = str(error)
-            continue
-        if isinstance(driver, DeviceDriver):
-            drivers[plugin.name] = driver
-        else:
-            failed[plugin.name] = f"device driver {plugin.name} doesn't implement DeviceDriver"
-    return Drivers(drivers), failed
+            failed[name] = str(error)
+    return Drivers(drivers, enabled=providers, start=start), failed
