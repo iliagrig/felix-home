@@ -110,7 +110,7 @@ felix config schema > schema.json
 
 ## Out of scope
 
-- Editing from the admin panel: with the panel, by tomlkit to keep comments.
+- Editing from the [dashboard](dashboard.md#slices): slice 5, the config moving into the hub's state, as `hub.toml` is read-only in Docker.
 - Migrations: with the first change to the schema.
 - `docs/reference/config.md` generated from the schema: when several plugins have settings.
 - Overriding any setting from the environment, for Docker: with the images.

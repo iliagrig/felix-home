@@ -7,9 +7,10 @@ Nodes in rooms hear and speak, one hub understands and acts, plugins do everythi
 ```mermaid
 flowchart LR
     U((User)) -- speaks, hears --> N["Nodes<br/>speakers in rooms"]
-    U -- types, taps --> A["Phone, admin panel"]
+    U -- types, taps --> A["Dashboard<br/>in a browser"]
     N <--> H[Hub]
     A <--> H
+    A <-. from anywhere .-> F["Felix Cloud<br/>optional"] <-.-> H
     H <--> D["Devices<br/>lights, plugs, media"]
     H <-. optional .-> C["Cloud AI<br/>STT, LLM, TTS"]
     H <--> X["Plugins in other processes<br/>any language, any machine"]
@@ -23,6 +24,8 @@ flowchart LR
 | Hub | The kernel: dialog, agent, commands and [jobs](jobs.md), events, config | `felix-hub` | [0002](../adr/0002-microkernel.md) |
 | Plugins | Everything specific: skills such as [weather](weather.md), speech and LLM providers, devices, notifiers | `plugins/<kind>/<name>` | [0002](../adr/0002-microkernel.md) |
 | Runtime | What hub and node set up alike: plugins, the config, logging, state | `felix-runtime` | [node](node.md#decisions) |
+| [Dashboard](dashboard.md) | Felix in a browser: pairing, setup, later chat and settings | `web/dashboard`, served by `felix-hub` | [0021](../adr/0021-remote-access-hubs-dial-felix-cloud-which-passes-tls-through.md), [0022](../adr/0022-web-in-typescript-react-and-vite-beside-uv.md) |
+| [Felix Cloud](cloud.md) | Any hub's address from anywhere, sign-in; hosted hubs later | Its own service | [0021](../adr/0021-remote-access-hubs-dial-felix-cloud-which-passes-tls-through.md) |
 | `sdk` | Plugin API for Python | `felix-sdk` | [0007](../adr/0007-plugins-in-any-language.md) |
 | `protocol` | The contract for every language and machine | `felix-protocol` | [0007](../adr/0007-plugins-in-any-language.md) |
 

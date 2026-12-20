@@ -193,11 +193,11 @@ admin → hub  {"type": "setup_cancel", "flow": "f1"}
 |---|---|
 | 1 | The sdk's `Setup`, the messages, `felix.admin.v1`, `felix setup`; Tuya's flow replaces `felix-tuya link` |
 | 2, with music | `wait` for a login in the browser: the hub's `/setup/callback`, a pasted address; Spotify's flow |
-| With the dashboard | Pairing it with the hub for its own token; a hub at home with no public address dials out to it, and the messages don't change; translations; enabling plugins; keys now in `.env`, such as weather's, as `secret` fields |
+| With the dashboard | Pairing it with the hub for its own token; a hub at home with no public address dials out to [Felix Cloud](cloud.md), and the messages don't change; translations; enabling plugins; keys now in `.env`, such as weather's, as `secret` fields |
 
 ## Out of scope
 
-- The dashboard itself: hosting, accounts, pairing. Its own doc.
+- The dashboard itself: hosting, accounts, pairing: [dashboard](dashboard.md).
 - Enabling a plugin from an interface: it writes config, and `hub.toml` is read-only in Docker. With the dashboard.
 - Translations of steps: with the dashboard, [above](#decisions).
 - Flows in plugins in other languages: the messages are the contract, with `tools` ([0007](../adr/0007-plugins-in-any-language.md)).
