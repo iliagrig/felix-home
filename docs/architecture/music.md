@@ -141,7 +141,7 @@ class MusicKind(StrEnum):
 
 
 class MusicRequest(BaseModel):
-    query: str  # "Metallica", as the service names it
+    query: str  # as the service names it, a song's artist after it: "В темноте Noize MC"
     kind: MusicKind | None = None
 
 
