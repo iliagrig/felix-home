@@ -1,0 +1,309 @@
+/* The mascot's states, as in docs/assets/banner.svg. */
+.cat * {
+  transform-box: view-box;
+}
+.cat .eyes > g,
+.cat .mouth > g,
+.cat .fx > g {
+  transition: opacity 0.25s;
+}
+.cat .breath {
+  transform-origin: 200px 382px;
+  animation: breath 3.6s ease-in-out infinite;
+}
+.cat .head {
+  transform-origin: 200px 250px;
+  transition: transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.cat .ear-l {
+  transform-origin: 126px 120px;
+  transition: transform 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.cat .ear-r {
+  transform-origin: 274px 120px;
+  transition: transform 0.35s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.cat .tail {
+  transform-origin: 318px 358px;
+  animation: tail 3s ease-in-out infinite;
+}
+.cat .open .eye {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: blink 4.8s infinite;
+}
+.cat .pupils {
+  transition: transform 0.3s;
+}
+.cat .eyes > g,
+.cat .mouth .talk,
+.cat .fx > g {
+  opacity: 0;
+}
+.cat .eyes .open,
+.cat .mouth .w {
+  opacity: 1;
+}
+/* idle: a slow blink now and then, an ear twitch */
+.cat-box.idle .cat .ear-r {
+  animation: twitch 6s infinite;
+}
+.cat-box.idle .cat .eyes .open {
+  animation: slowblink-open 7s infinite;
+}
+.cat-box.idle .cat .eyes .happy {
+  animation: slowblink-shut 7s infinite;
+}
+/* sleep: ears down, eyes shut, deep breath, z's */
+.cat-box.sleep .cat .ear-l {
+  transform: rotate(-28deg);
+}
+.cat-box.sleep .cat .ear-r {
+  transform: rotate(28deg);
+}
+.cat-box.sleep .cat .eyes .open {
+  opacity: 0;
+}
+.cat-box.sleep .cat .eyes .shut {
+  opacity: 1;
+}
+.cat-box.sleep .cat .breath {
+  animation-duration: 5s;
+}
+.cat-box.sleep .cat .head {
+  transform: translateY(8px);
+}
+.cat-box.sleep .cat .fx .zz {
+  opacity: 1;
+}
+.cat .zz path {
+  animation: zz 3.6s ease-out infinite;
+  opacity: 0;
+}
+.cat .zz g:nth-child(2) path {
+  animation-delay: 1.2s;
+}
+.cat .zz g:nth-child(3) path {
+  animation-delay: 2.4s;
+}
+.cat-box.sleep .cat .tail {
+  animation-duration: 6s;
+}
+/* listen: ears up, a hop */
+.cat-box.listen .cat .head {
+  animation: hop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.cat-box.listen .cat .ear-l {
+  transform: rotate(6deg) translateY(-6px);
+}
+.cat-box.listen .cat .ear-r {
+  transform: rotate(-6deg) translateY(-6px);
+}
+/* think: eyes wander up, tail busy */
+.cat-box.think .cat .pupils {
+  animation: look 2.4s ease-in-out infinite;
+}
+.cat-box.think .cat .tail {
+  animation-duration: 1.1s;
+}
+.cat-box.think .cat .ear-r {
+  transform: rotate(-8deg);
+}
+.cat-box.think .cat .fx .dots {
+  opacity: 1;
+}
+.cat .dots circle {
+  animation: dot 1.2s ease-in-out infinite;
+}
+.cat .dots circle:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.cat .dots circle:nth-child(3) {
+  animation-delay: 0.4s;
+}
+/* speak: happy eyes, mouth moving, sound waves */
+.cat-box.speak .cat .eyes .open {
+  opacity: 0;
+}
+.cat-box.speak .cat .eyes .happy {
+  opacity: 1;
+}
+.cat-box.speak .cat .mouth .w {
+  opacity: 0;
+}
+.cat-box.speak .cat .mouth .talk {
+  opacity: 1;
+}
+.cat .talk {
+  transform-origin: 200px 212px;
+  animation: talk 0.36s ease-in-out infinite alternate;
+}
+.cat-box.speak .cat .fx .waves {
+  opacity: 1;
+}
+.cat .waves path {
+  animation: wave 1.2s ease-out infinite;
+  transform-origin: 350px 196px;
+}
+.cat .waves path:nth-child(2) {
+  animation-delay: 0.4s;
+}
+.cat .waves path:nth-child(3) {
+  animation-delay: 0.8s;
+}
+.cat-box.speak .cat .head {
+  animation: nod 1.4s ease-in-out infinite;
+}
+/* confused: head tilt, a question mark */
+.cat-box.confused .cat .head {
+  transform: rotate(-11deg);
+}
+.cat-box.confused .cat .ear-l {
+  transform: rotate(-14deg);
+}
+.cat-box.confused .cat .fx .q {
+  opacity: 1;
+}
+.cat .q text {
+  transform-origin: 330px 80px;
+  animation: pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+}
+@keyframes breath {
+  50% {
+    transform: scale(1.025, 0.985);
+  }
+}
+@keyframes tail {
+  50% {
+    transform: rotate(-9deg);
+  }
+}
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes slowblink-open {
+  0%,
+  60%,
+  82%,
+  100% {
+    opacity: 1;
+  }
+  64%,
+  78% {
+    opacity: 0;
+  }
+}
+@keyframes slowblink-shut {
+  0%,
+  60%,
+  82%,
+  100% {
+    opacity: 0;
+  }
+  64%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes twitch {
+  0%,
+  88%,
+  100% {
+    transform: rotate(0);
+  }
+  90% {
+    transform: rotate(-14deg);
+  }
+  92% {
+    transform: rotate(4deg);
+  }
+  94% {
+    transform: rotate(-8deg);
+  }
+}
+@keyframes zz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(34px, -70px) scale(1.2);
+  }
+}
+@keyframes hop {
+  40% {
+    transform: translateY(-14px);
+  }
+}
+@keyframes look {
+  0%,
+  100% {
+    transform: translate(-5px, -6px);
+  }
+  50% {
+    transform: translate(5px, -6px);
+  }
+}
+@keyframes dot {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes talk {
+  from {
+    transform: scaleY(0.35);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+}
+@keyframes nod {
+  50% {
+    transform: rotate(1.5deg) translateY(2px);
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.cat-box {
+  display: inline-block;
+  flex: none;
+}
+.cat-box svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}

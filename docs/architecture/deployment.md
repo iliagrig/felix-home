@@ -60,7 +60,7 @@ flowchart LR
     R -->|main only| G
 ```
 
-[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does, with the example `hub.toml` and a state volume: `felix config check` passes, a node joins by invite and stays connected with its token, and one without is refused.
+[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does, with the example `hub.toml` and a state volume: `felix config check` passes, a node joins by invite and stays connected with its token, one without is refused, and the dashboard's page comes from the same port.
 
 ## The image
 
@@ -72,6 +72,7 @@ flowchart LR
 | Packages | Third-party packages of the hub and the built-in plugins it runs. No node, no Silero, no dev tools | `uv.lock` |
 | Models | Fetched at build by `felix prepare`: the image starts without downloads | A model's pinned revision |
 | Our code | The hub, `runtime`, `sdk`, `protocol`, the plugins | Every commit |
+| The dashboard | Its page, built from `web/dashboard` in a Node stage: static files, no Node in the image | A change in `web/` |
 
 It runs as user 10001, reads its config from `/config/felix/hub.toml`, mounted from the host, and keeps its state, the joined nodes, timers and devices, in a volume at `/var/lib/felix`. A layer whose files didn't change keeps its digest, so an update doesn't pull it: CI keeps the build cache, and model files get fixed times.
 

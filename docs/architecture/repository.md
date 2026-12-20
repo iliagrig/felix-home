@@ -103,6 +103,7 @@ flowchart TD
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
 | Naming, typed packages, license, import-linter coverage, relative links in docs, ADR numbering, index and updates, what images install | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
+| The web: style, types, tests, the build | Biome, `tsc`, Vitest, Vite: `poe web-check` |
 | Training tools: Apache-2.0, their own lockfile, their types and tests | `tests/repo/`, `poe training` in each tool's environment |
 | No phrase runs the wrong command | `evals/intents/` |
 | Everything passes on amd64 and arm64; images start locked down and take a node | CI on both, [`smoke-test.sh`](../../deploy/docker/smoke-test.sh) |

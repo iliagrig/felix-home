@@ -3,6 +3,7 @@ import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import parse_qsl, urlsplit
 
@@ -14,6 +15,7 @@ from websockets.frames import CloseCode
 from websockets.typing import Subprotocol
 
 from felix_hub.adapters import node_server
+from felix_hub.adapters.dashboard_files import DashboardFiles
 from felix_hub.adapters.node_server import LISTEN, NodeServer
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import INVITE_FOR, Access, Invited
@@ -171,16 +173,17 @@ def run[T](  # noqa: PLR0913 - the test, then the hub's parts it may swap
     model: LanguageModel | None = None,
     setup: SetupRunner | None = None,
     music: MusicService | None = None,
+    pages: DashboardFiles | None = None,
 ) -> T:
     """`test` against a hub on a free port; with an agent on `model` if given, the hub's own
-    setup flows run by `setup`, and `music` playing."""
+    setup flows run by `setup`, `music` playing, and `pages` served."""
 
     async def main() -> T:
         voice = Voice(assistant(model), ears or Ears(), mouth or Mouth())
         access = Access(StateFiles(directory()))
         home = Registry()
         relay = SetupRelay(setup)
-        server = NodeServer(voice, access, home, relay, HubMusic(lambda: music))
+        server = NodeServer(voice, access, home, relay, HubMusic(lambda: music), pages)
         async with server.serving("127.0.0.1", 0) as url:
             hub = Hub(url, access.local_token, access, server, home, relay)
             return await asyncio.wait_for(test(hub), timeout=5)
@@ -1312,3 +1315,15 @@ def test_an_admins_malformed_message_closes_its_channel() -> None:
 
     code, _ = run(malformed)
     assert code == CloseCode.PROTOCOL_ERROR
+
+
+def test_a_browser_gets_the_dashboards_page_where_nodes_connect(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<title>Felix</title>")
+
+    async def browsing(hub: Hub) -> list[tuple[int, str]]:
+        return [await browse(hub, "/"), await browse(hub, "/nope")]
+
+    assert run(browsing, pages=DashboardFiles(tmp_path)) == [
+        (200, "<title>Felix</title>"),
+        (404, "Not found.\n"),
+    ]

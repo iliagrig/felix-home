@@ -22,6 +22,17 @@ ARG PACKAGES="\
 
 FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 
+# The dashboard's page: static files, so no Node in the image.
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
+WORKDIR /src/web
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY web/dashboard/package.json dashboard/
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    npx --yes pnpm@12.30.1 install --frozen-lockfile
+COPY web/ ./
+# Vite writes it where the hub's package keeps it: /src/packages/hub/src/felix_hub/dashboard.
+RUN npx --yes pnpm@12.30.1 run build
+
 FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS python
 ENV VIRTUAL_ENV=/opt/felix \
     UV_PROJECT_ENVIRONMENT=/opt/felix \
@@ -69,6 +80,8 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=bind,target=/src,rw \
     uv sync --project /src --locked --no-dev --no-editable $PACKAGES \
     && python -m compileall -q /opt/felix/lib/python3.14/site-packages/felix_*
+COPY --from=web /src/packages/hub/src/felix_hub/dashboard \
+    /opt/felix/lib/python3.14/site-packages/felix_hub/dashboard
 
 # The hub's state, the joined nodes, timers and devices: a volume mounts here and takes its owner.
 RUN install --directory --owner 10001 --group 10001 --mode 700 /var/lib/felix

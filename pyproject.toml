@@ -14,7 +14,12 @@ dev = [
 
 [tool.poe.tasks.fmt]
 help = "Format and autofix"
-sequence = [{ cmd = "ruff format" }, { cmd = "ruff check --fix" }]
+sequence = [
+    { cmd = "ruff format" },
+    { cmd = "ruff check --fix" },
+    { ref = "web-install" },
+    { shell = "npx --yes pnpm@12.30.1 run fmt", cwd = "web" },
+]
 
 [tool.poe.tasks.lint]
 help = "Check style"
@@ -39,9 +44,26 @@ sequence = [
     { cmd = "uv run --locked pytest", cwd = "training/wakeword" },
 ]
 
+[tool.poe.tasks.web-install]
+help = "Install the web's packages, as pnpm-lock.yaml pins them: needs Node"
+shell = "npx --yes pnpm@12.30.1 install --frozen-lockfile --reporter=silent"
+cwd = "web"
+
+[tool.poe.tasks.web]
+help = "Build the dashboard into the hub's package, which serves it"
+sequence = [{ ref = "web-install" }, { shell = "npx --yes pnpm@12.30.1 run build", cwd = "web" }]
+
+[tool.poe.tasks.web-check]
+help = "Check the web: style, types, tests, the build"
+sequence = [
+    { ref = "web-install" },
+    { shell = "npx --yes pnpm@12.30.1 run check", cwd = "web" },
+    { shell = "npx --yes pnpm@12.30.1 run build", cwd = "web" },
+]
+
 [tool.poe.tasks.check]
 help = "Everything CI runs"
-sequence = ["lint", "types", "arch", "test", "training"]
+sequence = ["lint", "types", "arch", "test", "training", "web-check"]
 
 [tool.poe.tasks.evals-stt]
 help = "Speech evals on FLEURS: needs keys, costs provider minutes"

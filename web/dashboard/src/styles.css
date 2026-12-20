@@ -1,0 +1,78 @@
+:root {
+  --cream: #fff8ee;
+  --milk: #fff3e0;
+  --ginger: #f2994a;
+  --rust: #d7742c;
+  --cocoa: #3b2a20;
+  --blush: #f4a39b;
+  --line: #f0dcc4;
+  --muted: #8a7566;
+  --danger: #c2412d;
+  --radius: 18px;
+  font-family: "Nunito Variable", ui-rounded, system-ui, sans-serif;
+  color: var(--cocoa);
+  background: var(--cream);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 28px;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+header h1 span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+}
+
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--rust);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--milk);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+.muted {
+  color: var(--muted);
+}
