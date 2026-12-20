@@ -156,4 +156,4 @@ admin → hub  {"type": "browser_remove", "id": 3}
 - Users and rights: their own ADR.
 - A phone app: the page works on a phone.
 - Plugins' own pages: steps are data ([0019](../adr/0019-setup-flows-plugins-describe-steps-the-hub-drives-them.md)).
-- The landing site: its own change, `web/site`.
+- The landing site: [site](site.md).
