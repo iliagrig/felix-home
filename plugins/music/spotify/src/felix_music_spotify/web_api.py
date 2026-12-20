@@ -131,14 +131,15 @@ class WebApi:
         params: Mapping[str, str | int] | None = None,
         json: Mapping[str, Any] | None = None,
     ) -> Any:
-        """The answer's JSON; None for an empty one. Raises `MusicError`."""
+        """A GET's JSON, None for an empty one; a command's None. Raises `MusicError`."""
         tokens = await self._tokens()
         response = await self._send(method, path, tokens, params, json)
         if response.status_code == httpx.codes.UNAUTHORIZED:
             tokens = await self._renew(tokens)
             response = await self._send(method, path, tokens, params, json)
         if response.is_success:
-            return response.json() if response.content else None
+            # A command's body isn't always JSON, even when it worked: its status says it all.
+            return response.json() if method == "GET" and response.content else None
         raise _failure(method, path, response)
 
     async def _send(
