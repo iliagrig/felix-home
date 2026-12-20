@@ -112,11 +112,8 @@ Slice 7. Designed now so slices 1–6 don't block it:
 | Sign-in | Passwords · email links · passkeys · GitHub; ours or a provider | GitHub, through our own OAuth app: the enthusiasts we start with have an account, and one OAuth flow needs no provider. Others come with hosted hubs |
 | A hub offline | A page from the router · the browser's error | The browser's error: an offline page needs a certificate for the hub's name at the router. `app.felixhome.iliagrig.com` shows each hub's state |
 | Hosted homes | One process for many · a container each | A container each: the hub stays single-home and runs the code self-hosters run |
+| Where the code lives | All here, AGPL · the service private | The router, accounts, `app.` and hosting in a private repo: the service is the business, and self-hosters don't run it. Here and open: the dashboard, the site, and the hub's side, `felix cloud` and `felix.tunnel.v1`, so anyone can check what leaves their home. Private can open later; open can't close |
 | Development | | On the VPS: the router on port 8443, so Caddy keeps 443; one Caddy block passes port 80 of `*.hub.felixhome.iliagrig.com` to it, for certificates. DNS: `felixhome.iliagrig.com`, `*.felixhome.iliagrig.com`, `*.hub.felixhome.iliagrig.com`. Port 443 itself once the cloud gets its own server or address |
-
-Open, settled before slice 2's code:
-
-- Where the cloud's code lives: this repo under AGPL, or a private one. The hub's side, `felix cloud` and `felix.tunnel.v1`, stays here either way.
 
 Open, settled before slice 7's code: how a catalog plugin enters a running hub, a wheel in its state and a restart or its own process ([0007](../adr/0007-plugins-in-any-language.md)); whether AI calls pass a metering gateway or each hub counts its own; where the containers run; the price.
 
