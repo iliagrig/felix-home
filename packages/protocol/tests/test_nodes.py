@@ -38,7 +38,13 @@ from_hub = TypeAdapter[HubMessage](HubMessage)
         (
             '{"type": "hello", "node": "mac", "room": "Гостиная",'
             ' "capabilities": ["audio_in", "audio_out", "devices"]}',
-            Hello(node="mac", capabilities=frozenset(Capability), room="Гостиная"),
+            Hello(
+                node="mac",
+                capabilities=frozenset(
+                    {Capability.AUDIO_IN, Capability.AUDIO_OUT, Capability.DEVICES}
+                ),
+                room="Гостиная",
+            ),
         ),
         (
             '{"type": "devices", "devices":'
