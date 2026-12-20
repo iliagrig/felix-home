@@ -1,15 +1,16 @@
-import { Cat } from "../cat/Cat"
 import type { Hub } from "../hub/useHub"
 import { fill, language, t } from "../i18n"
-import type { BrowserInfo, NodeInfo, SetupInfo } from "../protocol/admin"
+import type { BrowserInfo, SetupInfo } from "../protocol/admin"
 import { SetupDialog } from "../setup/SetupDialog"
 import { when } from "../time"
 import { WithCode } from "../ui/WithCode"
+import { House } from "./House"
 import { InviteDialog } from "./InviteDialog"
 
 let flows = 0
 
 export function Home({ hub }: { hub: Hub }) {
+  const dark = hub.status !== "open"
   const { state, send, dispatch } = hub
   const start = (setup: Pick<SetupInfo, "plugin" | "node">) => {
     // A counter, not crypto.randomUUID(): plain http on a home network isn't a secure context.
@@ -20,7 +21,13 @@ export function Home({ hub }: { hub: Hub }) {
   }
   return (
     <>
-      {state.nodes && <Rooms nodes={state.nodes} />}
+      <House nodes={state.nodes ?? []} dark={dark}>
+        {state.nodes && (
+          <p>
+            <WithCode text={t.noRooms} code="felix invite" />
+          </p>
+        )}
+      </House>
       {state.setups && <Plugins setups={state.setups} onStart={start} />}
       {state.browsers && (
         <Browsers
@@ -49,34 +56,6 @@ export function Home({ hub }: { hub: Hub }) {
   )
 }
 
-function Rooms({ nodes }: { nodes: NodeInfo[] }) {
-  return (
-    <section className="card">
-      <h2>{t.rooms}</h2>
-      {nodes.length === 0 ? (
-        <p className="muted">
-          <WithCode text={t.noRooms} code="felix invite" />
-        </p>
-      ) : (
-        <ul className="rows">
-          {nodes.map((node) => (
-            <li key={node.name}>
-              <Cat mood={node.online ? "idle" : "sleep"} size={30} />
-              <span className="name">{node.name}</span>
-              <span className={node.online ? "state on" : "state"}>{presence(node)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
-  )
-}
-
-function presence(node: NodeInfo): string {
-  if (node.online) return t.online
-  return node.since ? fill(t.asleepSince, { time: when(node.since, language) }) : t.asleep
-}
-
 function Plugins({
   setups,
   onStart,
@@ -85,22 +64,27 @@ function Plugins({
   onStart: (setup: SetupInfo) => void
 }) {
   return (
-    <section className="card">
+    <section className="shelf">
       <h2>{t.plugins}</h2>
       {setups.length === 0 ? (
-        <p className="muted">{t.noPlugins}</p>
+        <p className="quiet">{t.noPlugins}</p>
       ) : (
-        <ul className="rows">
+        <ul className="list">
           {setups.map((setup) => (
             <li key={`${setup.plugin} ${setup.node ?? ""}`}>
-              <span className="name">{setup.plugin}</span>
-              <span className="muted">
-                {setup.node ? fill(t.onNode, { node: setup.node }) : t.onHub}
+              <span className="what">
+                {setup.plugin}
+                <small>{setup.node ? fill(t.onNode, { node: setup.node }) : t.onHub}</small>
               </span>
-              <span className={setup.status && setup.online ? "state on" : "state"}>
+              <span className={setup.status && setup.online ? "status set" : "status"}>
                 {setup.online ? (setup.status ?? t.notSetUp) : t.offline}
               </span>
-              <button type="button" disabled={!setup.online} onClick={() => onStart(setup)}>
+              <button
+                type="button"
+                className={setup.status ? "ghost" : undefined}
+                disabled={!setup.online}
+                onClick={() => onStart(setup)}
+              >
                 {setup.status ? t.setUpAgain : t.setUp}
               </button>
             </li>
@@ -125,21 +109,21 @@ function Browsers({
     if (confirm(asked)) onRemove(browser.id)
   }
   return (
-    <section className="card">
+    <section className="shelf">
       <h2>{t.browsers}</h2>
-      <ul className="rows">
+      <ul className="list">
         {browsers.map((browser) => (
           <li key={browser.id}>
-            <span className="name">
-              {browser.name}
-              {browser.you && <span className="tag">{t.thisOne}</span>}
-            </span>
-            <span className="muted">
-              {fill(t.paired, { time: when(browser.paired, language) })}
+            <span className="what">
+              <span>
+                {browser.name}
+                {browser.you && <span className="tag">{t.thisOne}</span>}
+              </span>
+              <small>{fill(t.paired, { time: when(browser.paired, language) })}</small>
             </span>
             <button
               type="button"
-              className="ghost"
+              className="quiet"
               aria-label={`${t.remove}: ${browser.name}`}
               onClick={() => remove(browser)}
             >
@@ -148,11 +132,9 @@ function Browsers({
           </li>
         ))}
       </ul>
-      <div className="actions">
-        <button type="button" onClick={onAdd}>
-          {t.addBrowser}
-        </button>
-      </div>
+      <button type="button" className="add" onClick={onAdd}>
+        {t.addBrowser}
+      </button>
     </section>
   )
 }

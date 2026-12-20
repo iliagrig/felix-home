@@ -1,5 +1,4 @@
 const en = {
-  hub: "Home",
   connecting: "Connecting to Felix…",
   gone: "Felix isn't answering: reconnecting…",
   dropped: "The connection to Felix dropped: start again.",
@@ -9,7 +8,7 @@ const en = {
   howToPair: "On the hub's machine, run {cmd} and open the link it prints.",
   rooms: "Rooms",
   noRooms: "No rooms yet: {cmd} adds one.",
-  online: "online",
+  here: "Felix is here",
   asleep: "asleep",
   asleepSince: "asleep since {time}",
   plugins: "Plugins",
@@ -49,7 +48,6 @@ const en = {
 export type Strings = typeof en
 
 const ru: Strings = {
-  hub: "Дом",
   connecting: "Подключаюсь к Felix…",
   gone: "Felix не отвечает: переподключаюсь…",
   dropped: "Связь с Felix прервалась: начните заново.",
@@ -59,7 +57,7 @@ const ru: Strings = {
   howToPair: "На машине хаба запустите {cmd} и откройте ссылку, которую она напечатает.",
   rooms: "Комнаты",
   noRooms: "Комнат пока нет: {cmd} добавит первую.",
-  online: "в сети",
+  here: "Felix здесь",
   asleep: "спит",
   asleepSince: "спит с {time}",
   plugins: "Плагины",

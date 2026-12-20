@@ -12,15 +12,23 @@ Open within 10 minutes, in the browser that will manage Felix:
   https://felix.srv.iliagrig.com/#pair=7KQ2-M9XD
 ```
 
-The page opens on the home:
+The page opens on the home, the rooms drawn as a house at dusk:
 
 ```
-Felix · Home
-Rooms     mac        ● here
-          kitchen    ○ asleep since 14:05
-Plugins   tuya       on mac   9 devices      [Set up again]
-          spotify    on hub   not set up     [Set up]
-Browsers  Safari on macOS (this one) · Chrome on Android      [Add a browser]
+Felix
+          ╱‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾╲
+     ┌───────────────┬───────────────┐
+     │ mac       ◡   │ kitchen   ─   │   a lamp on: Felix is here
+     │ Felix is here │ asleep since  │   dark: its cat sleeps
+     │           🐈  │ 14:05     💤  │
+     └───────────────┴───────────────┘
+Plugins
+  tuya       on mac       9 devices    [Set up again]
+  spotify    on the hub   not set up   [Set up]
+Browsers
+  Safari on macOS  this one            Remove
+  Chrome on Android                    Remove
+  [Add a browser]
 ```
 
 **Set up** walks the same steps as `felix setup tuya`: the user code, the QR as an image, «Linked 9 devices». **Add a browser** shows a pairing QR for a phone. On one Mac, `uv run felix dashboard` opens the page itself.
@@ -113,7 +121,7 @@ admin → hub  {"type": "browser_remove", "id": 3}
 | Who may do what | Rights per browser · one kind of admin | One kind of admin. Users and rights get their own ADR ([overview](overview.md#across-the-system)) |
 | Fonts, images, QR | A CDN · in the page | In the page: it works offline and asks no third party |
 | Language | English · the browser's | The browser's, English or Russian. Steps stay in the plugin's English until slice 3 ([setup](setup.md#decisions)) |
-| Look | | The brand's: the ginger cat, its palette, Nunito, which has Cyrillic. An offline room's cat sleeps |
+| Look | Cards with status dots · the home itself | A house at dusk: a room's lamp is on while its node is online, dark with the cat asleep when not, every light out while the hub is gone. The brand's ginger cat and Nunito, which has Cyrillic. Lights coming on are the one motion, none under reduced motion |
 | Where the build goes | Committed · built | Vite builds into `felix_hub`'s package; git ignores it. The image builds it in a Node stage; a checkout runs `uv run poe web` once. A hub without it serves a page that says so |
 
 ## Checklist
