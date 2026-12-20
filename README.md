@@ -133,7 +133,7 @@ Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.
 ```sh
 uv run felix config check  # checks ~/.config/felix/hub.toml
 uv run poe check           # everything CI runs; needs Node for web/
-uv run poe web             # builds the dashboard that felix hub serves
+uv run poe web             # builds the dashboard that felix hub serves, and the site
 uv run poe evals-stt       # speech evals on FLEURS; needs GLADIA_API_KEY
 uv run poe evals-agent     # agent evals on the installed skills; needs ANTHROPIC_API_KEY
 ```

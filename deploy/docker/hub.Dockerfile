@@ -28,11 +28,12 @@ WORKDIR /src/web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 COPY web/brand/package.json brand/
 COPY web/dashboard/package.json dashboard/
+# The dashboard and what it imports only: the site is Vercel's to build.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    npx --yes pnpm@12.30.1 install --frozen-lockfile
+    npx --yes pnpm@12.30.1 install --frozen-lockfile --filter "@felix/dashboard..."
 COPY web/ ./
 # Vite writes it where the hub's package keeps it: /src/packages/hub/src/felix_hub/dashboard.
-RUN npx --yes pnpm@12.30.1 run build
+RUN npx --yes pnpm@12.30.1 --filter @felix/dashboard run build
 
 FROM python:3.14-slim-trixie@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e AS python
 ENV VIRTUAL_ENV=/opt/felix \

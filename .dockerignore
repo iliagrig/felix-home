@@ -7,6 +7,7 @@
 !plugins/
 !web/
 **/node_modules
+web/site
 packages/hub/src/felix_hub/dashboard
 **/__pycache__
 **/tests

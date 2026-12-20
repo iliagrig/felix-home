@@ -1,0 +1,12 @@
+---
+import markup from "@felix/brand/cat.svg?raw"
+
+interface Props {
+  mood: "idle" | "sleep" | "listen" | "think" | "speak" | "confused"
+  class?: string
+}
+
+const { mood, class: extra = "" } = Astro.props
+---
+
+<span class:list={["cat-box", mood, extra]} set:html={markup} />
