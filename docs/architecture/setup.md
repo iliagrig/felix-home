@@ -64,14 +64,14 @@ sequenceDiagram
 - A flow runs on the role whose config enables the plugin: Tuya's on the node at home, where its keys stay; Spotify's on the hub.
 - The hub drives every flow: nodes dial only the hub, and an interface needs one address.
 - An interface is a client of the hub, over the admin channel. `felix setup` is the first; the dashboard speaks the same messages.
-- Once a flow is done, its role starts the plugin's driver anew and lists its flows again: the devices reach the hub within a second. A driver that couldn't start for want of setup counts as enabled meanwhile, so its node declares `devices` from the start.
+- Once a flow is done, its role starts the plugin's driver or [music service](music.md) anew and lists its flows again: the devices reach the hub within a second. A driver that couldn't start for want of setup counts as enabled meanwhile, so its node declares `devices` from the start.
 
 ## Steps
 
 | Kind | Shows | Waits for | Terminal | Dashboard |
 |---|---|---|---|---|
 | `form` | Text; values to copy; a link; fields: text, secret, choice | The person's answer | Prompts, one per field | A form, copy buttons |
-| `wait` | Text; a QR or a link to open | The plugin: a scan, a login, a search; at most `within` seconds | The QR drawn in the terminal; the link | The QR as an image; a button |
+| `wait` | Text; a QR or a link to open; for a login, a field to paste the address | The plugin: a scan, a login, a search; at most `within` seconds | The QR drawn in the terminal; the link | The QR as an image; a button |
 | `done` | Text; a table | | Lines | A card |
 | `failed` | Why, for the person | | stderr, exit code 1 | An error |
 
@@ -86,6 +86,17 @@ For Spotify, with music. Its PKCE verifier and tokens stay on the role; only the
 | Behind a proxy with TLS, as on the VPS | `https://<[hub] url>/setup/callback` | The hub answers it and hands the query to the flow whose `state` matches |
 | At home, the browser on its machine | `http://127.0.0.1:8765/setup/callback` | The same |
 | At home, the browser elsewhere | The same | The page doesn't open; the person pastes its address into the step's field |
+
+```python
+answer = await setup.form(CLIENT_ID, values=[SetupValue("Redirect URI", setup.redirect_uri)])
+query = await setup.login(authorize_url(answer["client_id"], challenge), within=600)
+tokens = await exchange(query["code"], verifier)  # the verifier never left the hub
+```
+
+- `setup.redirect_uri` is the table's: `[hub] url` as `https`, else the loopback address on the hub's port.
+- `setup.login(link, text=, within=)` adds a fresh `state` to the link, shows a `wait` with `"login": true`, and returns the query the browser came back with.
+- The hub reads `state` from a login step's link as it relays it. Its `/setup/callback` hands a matching query to that flow as a `setup_answer`, to a node too, and answers «Done: back to Felix»; any other gets 404.
+- A pasted address comes as `setup_answer {"address": "…"}`: the role takes the query from it and checks `state`.
 
 ## API
 
@@ -154,7 +165,7 @@ admin → hub  {"type": "setup_cancel", "flow": "f1"}
 | Step kinds | Free-form UI · JSON Schema forms · a few kinds | Four kinds: codes, QRs, logins and choices fit them, and a terminal draws them as well as a page. A schema form has no QR or wait |
 | Words in steps | Message ids in Fluent · English from the plugin | English from the plugin, used as gettext uses its source strings: translations come with the dashboard, keyed by that text, and the API stays. Not the hub's packs: [0013](../adr/0013-plugins-return-data-hub-picks-words.md) covers what Felix says, and these words are the plugin's own, such as where Smart Life keeps the user code |
 | Which roles offer a flow | Every role with the plugin installed · those whose config enables it | Those whose config enables it: in the workspace every plugin is installed everywhere, and [0018](../adr/0018-devices-behind-one-port-on-the-role-that-reaches-them.md) already says where a driver runs |
-| After a flow | Restart the role · start the plugin's driver anew | Its driver: nothing else stops, and the devices come back within a second. Other ports, when a plugin with a flow provides one |
+| After a flow | Restart the role · start the plugin's driver anew | Its driver or music service: nothing else stops, and the devices come back within a second |
 | What the hub lists | Ask each role · each role reports | Each reports `setups`, as `devices`: listing is instant and shows nodes that left since the hub started |
 | The interface leaves mid-flow | The flow goes on · it's cancelled | Cancelled: a QR or a login waiting for nobody |
 | A second start of the same flow | Refuse · replace | Replace, as a node's second connection does: the first interface hears why |
