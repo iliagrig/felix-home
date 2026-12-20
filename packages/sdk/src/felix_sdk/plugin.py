@@ -6,11 +6,18 @@ from pydantic import BaseModel
 
 from felix_sdk.commands import Command, Handler, command_from
 from felix_sdk.providers import Factory, Provider, provider_from
+from felix_sdk.setup import (
+    SetupFlow,
+    SetupHandler,
+    StatusHandler,
+    setup_flow_from,
+    with_status,
+)
 
 
 class Plugin:
-    """Commands, job handlers and providers under one name. The hub finds it through
-    `felix.plugins`.
+    """Commands, job handlers, providers and a setup flow under one name. The hub finds it
+    through `felix.plugins`.
 
     `config` is the model of the plugin's settings, under `[plugins.<name>]` in the config file;
     handlers and factories get them by asking for a parameter of that type.
@@ -24,6 +31,7 @@ class Plugin:
         self._commands: dict[str, Command] = {}
         self._job_handlers: dict[str, Command] = {}
         self._providers: dict[type, Provider] = {}
+        self._setup: SetupFlow | None = None
 
     @property
     def commands(self) -> Mapping[str, Command]:
@@ -38,6 +46,11 @@ class Plugin:
     def providers(self) -> Mapping[type, Provider]:
         """Providers by the port they implement."""
         return MappingProxyType(self._providers)
+
+    @property
+    def setup_flow(self) -> SetupFlow | None:
+        """What a person goes through once to set the plugin up: docs/architecture/setup.md."""
+        return self._setup
 
     def command[H: Handler](self, *, examples: Sequence[str] = ()) -> Callable[[H], H]:
         """Registers `handler` as `<plugin>.<function name>` and returns it unchanged."""
@@ -67,3 +80,18 @@ class Plugin:
             raise ValueError(f"{self.name} already provides {provider.port.__name__}")
         self._providers[provider.port] = provider
         return factory
+
+    def setup[H: SetupHandler](self, handler: H) -> H:
+        """Registers `handler` as the plugin's setup flow and returns it unchanged."""
+        if self._setup is not None:
+            raise ValueError(f"{self.name} already has a setup flow")
+        self._setup = setup_flow_from(self.name, handler, self.config_model)
+        return handler
+
+    def setup_status[S: StatusHandler](self, status: S) -> S:
+        """Registers what a listing shows of the setup, such as «9 devices», and returns it
+        unchanged; None from it: not set up."""
+        if self._setup is None:
+            raise ValueError(f"{self.name}: register the setup flow before its status")
+        self._setup = with_status(self._setup, self.name, status, self.config_model)
+        return status
