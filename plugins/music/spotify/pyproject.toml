@@ -1,0 +1,22 @@
+[project]
+name = "felix-music-spotify"
+version = "0.1.0"
+description = "Felix Home music service for Spotify: controls the home account's Spotify Connect speakers"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = [
+    "felix-sdk",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+]
+
+[project.entry-points."felix.plugins"]
+spotify = "felix_music_spotify:plugin"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+felix-sdk = { workspace = true }

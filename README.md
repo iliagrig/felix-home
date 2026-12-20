@@ -114,6 +114,7 @@ Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.
 | Text to speech | [ElevenLabs](plugins/tts/elevenlabs) | Cloud |
 | Skills | [Clock](plugins/skill/clock), [timers](plugins/skill/timers), [alarms](plugins/skill/alarms), [weather](plugins/skill/weather), [calculator](plugins/skill/calculator), [devices](plugins/skill/devices), [music](plugins/skill/music) | Hub |
 | Devices | [Tuya and Smart Life](plugins/device/tuya): the home network, the cloud as fallback | Node at home |
+| Music | [Spotify](plugins/music/spotify): its Connect speakers, one for each node | Cloud |
 
 ## Roadmap
 
