@@ -80,9 +80,9 @@ class Store:
         try:
             return Linked.model_validate_json(self.path.read_bytes())
         except FileNotFoundError:
-            raise NotLinkedError("not linked yet: run felix-tuya link") from None
+            raise NotLinkedError("not linked yet: run felix setup tuya") from None
         except ValidationError as error:
-            raise NotLinkedError(f"{self.path} is broken: run felix-tuya link again") from error
+            raise NotLinkedError(f"{self.path} is broken: run felix setup tuya again") from error
 
     def write(self, linked: Linked) -> None:
         with self._lock:

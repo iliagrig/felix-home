@@ -24,7 +24,7 @@ REFRESH_WITHIN: Final = 30.0
 
 
 class CloudPort(Protocol):
-    async def devices(self) -> tuple[list[LinkedDevice], list[str]]: ...
+    async def devices(self) -> tuple[list[LinkedDevice], list[tuple[str, str]]]: ...
 
     async def send(self, device: str, values: dict[str, object]) -> None: ...
 
@@ -91,7 +91,7 @@ class Tuya:
 
     def _linked(self, device: str) -> LinkedDevice:
         if (linked := self._devices.get(device)) is None:
-            raise DeviceUnreachableError(f"no Tuya device {device}: run felix-tuya link again")
+            raise DeviceUnreachableError(f"no Tuya device {device}: run felix setup tuya again")
         return linked
 
     async def _read_lan(self, linked: LinkedDevice, found: Found) -> DeviceState:

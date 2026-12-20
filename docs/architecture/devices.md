@@ -30,19 +30,21 @@ $ uv run felix chat
 Сделал стол синим.
 ```
 
-Once, on the node at home:
+Once: `[plugins.tuya]` in the home node's `node.toml`, then from the hub's machine:
 
 ```
-$ uv run felix-tuya link
+$ uv run felix setup tuya
+Setting up tuya on mac.
 User code (Smart Life → Me → Settings → Account and Security → User Code): ab12cd
-Scan this in Smart Life: [QR]
-Linked 5 devices, 5 found on this network:
-  Люстра      Гостиная   light
-  Лента       Гостиная   light
-  Свет        Кухня      light
-  Гирлянда    Гостиная   plug
-  Чайник      Кухня      plug
-To switch them by voice, add [plugins.tuya] to node.toml and restart felix-node.
+Scan this in Smart Life within 5 minutes:
+[QR]
+Looking for the devices on the home network…
+Linked 5 devices, 5 found on the home network:
+  Люстра    Гостиная  light
+  Лента     Гостиная  light
+  Свет      Кухня     light
+  Гирлянда  Гостиная  plug
+  Чайник    Кухня     plug
 ```
 
 ## Flow
@@ -95,7 +97,7 @@ sequenceDiagram
 
 | Step | How |
 |---|---|
-| Link | `felix-tuya link`: the user code from Smart Life, a QR scanned in the app. The cloud returns each device's name, room, category, local key and data points |
+| Link | `felix setup tuya`, a [setup flow](setup.md) on the node: the user code from Smart Life, a QR scanned in the app. The cloud returns each device's name, room, category, local key and data points |
 | Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard |
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
@@ -243,8 +245,8 @@ node → hub  {"type": "device_got", "request": 8, "state": {"on": true}}   # or
 | Connection | Held open · per command | Per command: some devices take one local connection at a time, and a held one locks out the app's. Held, for reports, [later](#slices) |
 | Cloud | Never · fallback · only | Fallback, `cloud = true` by default: a battery device answers only through the cloud. `false` keeps every command on the LAN |
 | Keys at rest | Environment · the plugin's state file | A file in the node's state, `$XDG_STATE_HOME/felix/tuya/linked.json`, only its user may read it: keys come from linking, not from a person, and a home has dozens |
-| How a plugin finds its state | Its own path · the sdk names it | The sdk: `state_dir("tuya")`, the same for the driver and `felix-tuya link` |
-| Linking | A command of the node · the plugin's own CLI · the dashboard | `felix-tuya link` from the plugin's package: the node needs no plugin commands. The dashboard replaces it |
+| How a plugin finds its state | Its own path · the sdk names it | The sdk: `state_dir("tuya")`, the same for the driver and its setup flow |
+| Linking | A command of the node · the plugin's own CLI · a setup flow | A [setup flow](setup.md): `felix setup tuya` from the hub's machine, also to a node at home, and the dashboard later |
 | Whose app registration links | Home Assistant's · a Tuya developer account per user · Felix's own | Home Assistant's for now, Felix's own before a public release: [below](#whose-registration-links) |
 | Names and rooms | The vendor's · Felix's own · both, synced | The vendor's now. With the dashboard, Felix's over them: the hub keeps a name, room and aliases per device id, and the vendor's still come in where Felix has none. Renaming in Smart Life shows up at the next start |
 

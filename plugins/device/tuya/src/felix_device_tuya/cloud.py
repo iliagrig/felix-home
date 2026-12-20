@@ -56,8 +56,8 @@ class Cloud:
         )
         self._lock = asyncio.Lock()
 
-    async def devices(self) -> tuple[list[LinkedDevice], list[str]]:
-        """Every device on the account, and why the others are left out."""
+    async def devices(self) -> tuple[list[LinkedDevice], list[tuple[str, str]]]:
+        """Every device on the account, and the others' names with why they are left out."""
         async with self._lock:
             return await asyncio.to_thread(self._devices)
 
@@ -71,7 +71,7 @@ class Cloud:
         async with self._lock:
             return await asyncio.to_thread(self._status, device)
 
-    def _devices(self) -> tuple[list[LinkedDevice], list[str]]:
+    def _devices(self) -> tuple[list[LinkedDevice], list[tuple[str, str]]]:
         try:
             self._manager.update_device_cache()
             found: dict[str, CustomerDevice] = self._manager.device_map
@@ -86,7 +86,7 @@ class Cloud:
                     linked.append(device)
                 case why:
                     log.info("%s (%s) left out: %s", raw.name, id_, why)
-                    left_out.append(f"{raw.name}: {why}")
+                    left_out.append((raw.name, why))
         return linked, left_out
 
     def _send(self, device: str, values: dict[str, object]) -> None:
@@ -173,7 +173,7 @@ class _TokenListener(SharingTokenListener):  # type: ignore[misc] # the SDK has 
         except Exception:
             log.exception(
                 "can't keep the refreshed token: if the cloud refuses after a restart, "
-                "run felix-tuya link again"
+                "run felix setup tuya again"
             )
 
 
