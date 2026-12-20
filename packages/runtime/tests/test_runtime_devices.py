@@ -52,7 +52,7 @@ def driver_plugin(name: str, driver: FakeDriver) -> Plugin:
     @plugin.provider
     def start(settings: Linked) -> DeviceDriver:
         if not settings.linked:
-            raise RuntimeError("not linked: run felix-tuya link")
+            raise RuntimeError("not linked: run felix setup tuya")
         return driver
 
     return plugin
@@ -128,7 +128,9 @@ def test_a_driver_that_cant_start_is_left_out_with_why() -> None:
         plugins, config(plugins, {"plugins": {"tuya": {"linked": False}}})
     )
     assert not drivers
-    assert failed == {"tuya": "device driver tuya failed to start: not linked: run felix-tuya link"}
+    assert failed == {
+        "tuya": "device driver tuya failed to start: not linked: run felix setup tuya"
+    }
 
 
 def test_a_driver_left_out_starts_once_set_up() -> None:

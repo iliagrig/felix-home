@@ -459,7 +459,6 @@ version = "0.1.0"
 source = { editable = "plugins/device/tuya" }
 dependencies = [
     { name = "felix-sdk" },
-    { name = "segno" },
     { name = "tinytuya" },
     { name = "tuya-device-sharing-sdk" },
 ]
@@ -467,7 +466,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "felix-sdk", editable = "packages/sdk" },
-    { name = "segno", specifier = ">=1.6.6" },
     { name = "tinytuya", specifier = ">=1.22.0" },
     { name = "tuya-device-sharing-sdk", specifier = ">=0.2.15" },
 ]

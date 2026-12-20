@@ -5,6 +5,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from felix_device_tuya import link
 from felix_device_tuya.cloud import Cloud
 from felix_device_tuya.driver import Tuya
 from felix_device_tuya.lan import Lan
@@ -21,6 +22,8 @@ class TuyaConfig(BaseModel):
 
 
 plugin = Plugin("tuya", config=TuyaConfig)
+plugin.setup(link.link)
+plugin.setup_status(link.status)
 
 
 @plugin.provider

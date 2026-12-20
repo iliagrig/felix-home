@@ -10,7 +10,7 @@ import pytest
 import tinytuya
 from tuya_sharing import CustomerDevice, DeviceFunction
 
-from felix_device_tuya import TuyaConfig, device_driver, light, link
+from felix_device_tuya import TuyaConfig, device_driver, light, link, plugin
 from felix_device_tuya.cloud import Cloud, CloudError, from_cloud
 from felix_device_tuya.driver import Tuya
 from felix_device_tuya.lan import Found, Lan, LanError
@@ -23,6 +23,7 @@ from felix_device_tuya.linked import (
     Session,
     Store,
 )
+from felix_protocol import SetupForm, SetupWait
 from felix_sdk import (
     Colour,
     Device,
@@ -31,7 +32,10 @@ from felix_sdk import (
     DeviceState,
     DeviceUnreachableError,
     Feature,
+    SetupDone,
+    SetupError,
 )
+from felix_sdk.testing import FakeSetup
 
 SESSION = Session(user_code="ab12cd", terminal_id="t", endpoint="https://x", token={"t": 1})
 BULB = {
@@ -135,14 +139,15 @@ def test_the_cloud_leaves_out_what_felix_cant_switch(fields: dict[str, Any], why
 @dataclass
 class FakeCloud:
     listed: list[LinkedDevice] = field(default_factory=lambda: [CHANDELIER, GARLAND])
+    left_out: list[tuple[str, str]] = field(default_factory=list)
     fails: bool = False
     hangs: bool = False
     sent: list[tuple[str, dict[str, object]]] = field(default_factory=list)
 
-    async def devices(self) -> tuple[list[LinkedDevice], list[str]]:
+    async def devices(self) -> tuple[list[LinkedDevice], list[tuple[str, str]]]:
         if self.fails:
             raise CloudError("token expired")
-        return self.listed, []
+        return self.listed, self.left_out
 
     async def send(self, device: str, values: dict[str, object]) -> None:
         if self.hangs:
@@ -314,7 +319,7 @@ def test_a_device_neither_way_reaches_is_unreachable(
 
 
 def test_a_device_linking_didnt_find_is_unreachable(store: Store) -> None:
-    with pytest.raises(DeviceUnreachableError, match="run felix-tuya link again"):
+    with pytest.raises(DeviceUnreachableError, match="run felix setup tuya again"):
         run(lambda: tuya(store, FakeCloud()).set("bf9", ON))
 
 
@@ -476,7 +481,10 @@ def test_linked_keys_are_readable_by_this_user_only(store: Store) -> None:
 
 @pytest.mark.parametrize(
     ("content", "why"),
-    [(None, "not linked yet: run felix-tuya link"), ("{}", "is broken: run felix-tuya link again")],
+    [
+        (None, "not linked yet: run felix setup tuya"),
+        ("{}", "is broken: run felix setup tuya again"),
+    ],
 )
 def test_a_missing_or_broken_link_says_to_link(
     tmp_path: Path, content: str | None, why: str
@@ -539,10 +547,11 @@ def test_a_device_that_doesnt_answer_on_the_lan_fails_there() -> None:
 
 
 class Login:
-    """Tuya's QR login: scanned at the second poll."""
+    """Tuya's QR login: scanned at the second poll, if at all."""
 
-    def __init__(self, *, refuses: bool = False) -> None:
+    def __init__(self, *, refuses: bool = False, scans: bool = True) -> None:
         self.refuses = refuses
+        self.scans = scans
         self.polls = 0
 
     def qr_code(self, client_id: str, schema: str, user_code: str) -> dict[str, Any]:
@@ -556,46 +565,71 @@ class Login:
     ) -> tuple[bool, dict[str, Any]]:
         assert (token, client_id, user_code) == ("qr-token", "HA_3y9q4ak7g4ephrvke", "ab12cd")
         self.polls += 1
-        if self.polls < 2:
+        if self.polls < 2 or not self.scans:
             return False, {"success": False}
         info = {"t": 1, "uid": "u", "expire_time": 7200, "access_token": "a", "refresh_token": "r"}
         return True, info | {"terminal_id": "t", "endpoint": "https://x", "username": "me"}
 
 
-def linking(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, login: Login) -> tuple[int, Store]:
+def linking(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, login: Login, cloud: FakeCloud | None = None
+) -> tuple[FakeSetup, Callable[[], Awaitable[SetupDone]]]:
+    """Tuya's flow with the user code ` ab12cd `, and its steps."""
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(link, "LoginControl", lambda: login)
-    monkeypatch.setattr(link, "Cloud", lambda *_, **__: FakeCloud())
+    monkeypatch.setattr(link, "Cloud", lambda *_, **__: cloud or FakeCloud())
     monkeypatch.setattr(link, "Lan", FakeLan)
     monkeypatch.setattr(link, "POLL_EVERY", 0)
     monkeypatch.setattr(link, "LISTEN_FOR", 0)
-    store = Store(tmp_path / LINKED)
-    return asyncio.run(link.link(store, lambda _: " ab12cd\n")), store
+    setup = FakeSetup(answers=[{"code": " ab12cd "}])
+    flow = plugin.setup_flow
+    assert flow is not None
+    return setup, lambda: flow.run(setup)
 
 
 def test_linking_keeps_the_session_and_lists_the_devices(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    code, store = linking(monkeypatch, tmp_path, Login())
-    assert code == 0
-    linked = store.read()
+    heater = ("Обогреватель", "category 'wkf' isn't a light, plug or switch")
+    setup, flow = linking(monkeypatch, tmp_path, Login(), FakeCloud(left_out=[heater]))
+    assert run(flow) == SetupDone(
+        text="Linked 2 devices, 1 found on the home network",
+        table=(
+            ("Люстра", "Гостиная", "light"),
+            ("Гирлянда", "Гостиная", "plug"),
+            ("Обогреватель", "", "left out: category 'wkf' isn't a light, plug or switch"),
+        ),
+    )
+    assert setup.steps == [
+        SetupForm(fields=(link.USER_CODE,)),
+        SetupWait(
+            text="Scan this in Smart Life", qr="tuyaSmart--qrLogin?token=qr-token", within=300
+        ),
+        SetupWait(text="Looking for the devices on the home network"),
+    ]
+    linked = Store(tmp_path / "felix" / "tuya" / LINKED).read()
     assert linked.session.token == {
         "t": 1, "uid": "u", "expire_time": 7200, "access_token": "a", "refresh_token": "r"
     }  # fmt: skip
     assert linked.devices == (CHANDELIER, GARLAND)
-    out = capsys.readouterr().out
-    assert out.startswith("Scan this in Smart Life:\n")
-    assert out.endswith(
-        "Linked 2 devices, 1 found on this network:\n"
-        "  Люстра    Гостиная  light\n"
-        "  Гирлянда  Гостиная  plug\n"
-        "To switch them by voice, add [plugins.tuya] to node.toml and restart felix-node.\n"
-    )
+    assert plugin.setup_flow is not None
+    assert plugin.setup_flow.status() == "2 devices"
 
 
-def test_a_refused_user_code_links_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("login", "cloud", "why"),
+    [
+        (Login(refuses=True), FakeCloud(), "Tuya refused the user code: user code is invalid"),
+        (Login(scans=False), FakeCloud(), "Nobody scanned the QR in time: start again"),
+        (Login(), FakeCloud(fails=True), "Linked, but the cloud didn't list the devices: token"),
+    ],
+)
+def test_a_link_that_fails_says_why_and_keeps_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, login: Login, cloud: FakeCloud, why: str
 ) -> None:
-    code, store = linking(monkeypatch, tmp_path, Login(refuses=True))
-    assert code == 1
-    assert not store.path.exists()
-    assert capsys.readouterr().err == "Tuya refused the user code: user code is invalid\n"
+    monkeypatch.setattr(link, "SCAN_WITHIN", 0.05)
+    _, flow = linking(monkeypatch, tmp_path, login, cloud)
+    with pytest.raises(SetupError, match=f"^{why}"):
+        run(flow)
+    assert plugin.setup_flow is not None
+    assert plugin.setup_flow.status() is None

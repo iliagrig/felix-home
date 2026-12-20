@@ -55,7 +55,7 @@ uv run felix-node    # …a node: say "Felix" or press Enter, then speak
 
 On a server: [run the hub in Docker](docs/guides/cloud-hub.md).
 
-Lights and plugs on Tuya or Smart Life: `uv run felix-tuya link` on the node at home, then `[plugins.tuya]` in its `node.toml` ([devices](docs/architecture/devices.md)).
+Lights and plugs on Tuya or Smart Life: `[plugins.tuya]` in the home node's `node.toml`, then `uv run felix setup tuya` on the hub's machine ([devices](docs/architecture/devices.md)).
 
 ## Under the hood
 

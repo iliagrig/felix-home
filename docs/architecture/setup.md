@@ -15,8 +15,8 @@ Setting up tuya on mac.
 User code (Smart Life → Me → Settings → Account and Security → User Code): ab12cd
 Scan this in Smart Life within 5 minutes:
 [QR]
-Looking for the devices on mac's network…
-Linked 9 devices, 7 found on this network:
+Looking for the devices on the home network…
+Linked 9 devices, 7 found on the home network:
   Люстра    Гостиная  light
   Гирлянда  Гостиная  plug
   …
