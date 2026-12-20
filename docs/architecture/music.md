@@ -8,11 +8,11 @@ Once, from the hub's machine:
 
 ```
 $ uv run felix setup spotify
-Setting up spotify on the hub.
+Setting up spotify on hub.
 Register an app for Felix: Create app, Web API, this redirect URI. Its owner needs Premium.
   Redirect URI: https://felix.example.com/setup/callback
   https://developer.spotify.com/dashboard
-Client ID: 3f1c…
+Client ID (your app's Basic Information in the dashboard): 3f1c…
 Log in to Spotify and allow Felix within 10 minutes:
   https://accounts.spotify.com/authorize?…
 Or paste the address your browser ended on:
