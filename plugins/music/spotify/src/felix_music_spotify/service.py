@@ -81,7 +81,7 @@ class Spotify:
         settle: Settle = Settle(),
     ) -> None:
         self._api = api
-        self._speakers = {node: name.casefold() for node, name in speakers.items()}
+        self._speakers = {node: _plain(name) for node, name in speakers.items()}
         self._duck = duck
         self._settle = settle
         self._restore: dict[str, tuple[str, int]] = {}
@@ -158,7 +158,7 @@ class Spotify:
         state = await self._state()
         if state is None or not state.is_playing or state.device.id is None:
             return
-        if (named := self._speakers.get(node)) and state.device.name.casefold() != named:
+        if (named := self._speakers.get(node)) and _plain(state.device.name) != named:
             return  # it plays elsewhere: nothing to lower here
         device = state.device.id
         if self._duck == 0:
@@ -183,7 +183,7 @@ class Spotify:
         named = self._speakers.get(node)
         for device in devices:
             if device.id is not None and (
-                device.name.casefold() == named if named else device.is_active
+                _plain(device.name) == named if named else device.is_active
             ):
                 return device
         if named:
@@ -264,6 +264,11 @@ def _guess(found: _Item, device: _Device) -> Playing:
             return _playing(found, device.name).model_copy(update={"album": found.name})
         case _:
             return _playing(found, device.name)
+
+
+def _plain(name: str) -> str:
+    """A speaker's name as a user types it: the Mac's own is `MacBook Pro\xa0— Ilia`."""
+    return " ".join(name.split()).casefold()
 
 
 def _id(device: _Device) -> str:

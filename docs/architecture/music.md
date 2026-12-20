@@ -88,7 +88,7 @@ sequenceDiagram
 | Step | How |
 |---|---|
 | Link | `felix setup spotify` on the hub: the home's own app, a PKCE login in the browser ([setup](setup.md#a-login-in-the-browser)). Tokens in `state_dir("spotify")`, readable by the hub's user only |
-| Speaker | The node's entry in `speakers`, a Connect device's name, matched to its id at each command; none: the device playing now |
+| Speaker | The node's entry in `speakers`, a Connect device's name, matched to its id at each command, case and kinds of space aside; none: the device playing now |
 | Play by name | Search with `best_match`, then Start/Resume Playback on the speaker: a track by `uris`, an artist, album or playlist by `context_uri`. What plays, once Spotify shows it, within 2 s; else what the search found |
 | Resume | Start/Resume Playback on the speaker; playing elsewhere: Transfer Playback to it; nothing to resume: the 50 latest liked songs |
 | Lower | When a node's turn starts and its speaker plays: Set Playback Volume to `duck` × its volume. At the turn's end, back, unless the turn set a volume |

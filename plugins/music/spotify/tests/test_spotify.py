@@ -325,6 +325,12 @@ def test_without_a_speaker_nothing_plays(home: Home, speakers: dict[str, str], a
     assert home.fails(lambda spotify: spotify.play("mac")) is MusicFailure.NO_SPEAKER
 
 
+def test_a_speaker_is_found_by_its_name_as_typed(home: Home) -> None:
+    home.fake.devices = [MAC | {"name": "MacBook Pro\xa0— Ilia"}]
+    home.speakers, home.fake.item = {"mac": "macbook pro — ilia"}, ONE
+    assert home.run(lambda spotify: spotify.play("mac")).speaker == "MacBook Pro\xa0— Ilia"
+
+
 def test_a_node_without_a_speaker_plays_on_the_active_one(home: Home) -> None:
     home.speakers, home.fake.device, home.fake.item = {}, "phone-id", ONE
     assert home.run(lambda spotify: spotify.play("kitchen")).speaker == "iPhone"
