@@ -201,14 +201,14 @@ main > section {
 
 /* Listen: a row lights up while Felix says its answer */
 
-.listen {
+.answers {
   display: grid;
   grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
   gap: 24px 64px;
   align-items: start;
 }
 
-.listen-head {
+.answers-head {
   position: sticky;
   top: 32px;
 }
@@ -455,7 +455,7 @@ main > section {
 
 @media (max-width: 860px) {
   .hero,
-  .listen,
+  .answers,
   .how-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -469,7 +469,7 @@ main > section {
     max-width: 420px;
   }
 
-  .listen-head {
+  .answers-head {
     position: static;
   }
 
