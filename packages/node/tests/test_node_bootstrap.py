@@ -117,9 +117,10 @@ class Link:
         self.joined = False
         self.speaker: object = None
         self.devices: object = None
+        self.setup: object = None
         self.tried = asyncio.Event()
 
-    def __call__(
+    def __call__(  # noqa: PLR0913 - as HubLink takes them
         self,
         find: Callable[[], HubKey | None],
         hello: Hello,
@@ -127,9 +128,10 @@ class Link:
         joined: bool = False,
         speaker: object = None,
         devices: object = None,
+        setup: object = None,
     ) -> Link:
         self.find, self.hello, self.joined, self.speaker = find, hello, joined, speaker
-        self.devices = devices
+        self.devices, self.setup = devices, setup
         return self
 
     online = True
@@ -246,7 +248,9 @@ def test_a_driver_that_cant_start_is_off_with_a_warning(
     _, link, _ = started(
         monkeypatch, silero(), gladia(), livekit(), lamps(fails=RuntimeError("no LAN"))
     )
-    assert link.devices is None
+    assert not link.devices  # none runs, but one may start once set up
+    assert link.hello is not None
+    assert Capability.DEVICES in link.hello.capabilities
     assert capsys.readouterr().err == (
         "felix-node: warning: lamps is off: device driver lamps failed to start: no LAN\n"
     )

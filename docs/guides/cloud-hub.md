@@ -55,6 +55,15 @@ uv run felix-node
 
 No domain? Keep `ssh -N -L 8765:127.0.0.1:8765 user@server` open on the node, and join `ws://127.0.0.1:8765` instead.
 
+## Set plugins up
+
+A plugin that needs an account linked or a choice made walks you through it from the server, also when it runs on a node at home ([setup](../architecture/setup.md)):
+
+```sh
+server$ docker compose exec hub felix setup         # what can be set up, where, and its status
+server$ docker compose exec hub felix setup tuya    # set one up
+```
+
 ## Update or roll back
 
 ```sh

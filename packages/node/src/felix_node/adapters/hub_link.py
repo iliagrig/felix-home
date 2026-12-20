@@ -9,6 +9,7 @@ import sys
 import time
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine
 from contextlib import suppress
+from functools import partial
 from http import HTTPStatus
 from typing import Final, Literal, NoReturn
 
@@ -33,11 +34,17 @@ from felix_protocol import (
     PhraseEnd,
     PhraseStart,
     SetDevice,
+    SetupAnswer,
+    SetupCancel,
+    SetupEnd,
+    SetupStart,
+    SetupStep,
     Speak,
     TurnEnd,
     Wake,
     Welcome,
 )
+from felix_runtime.setup import SetupRunner
 from felix_runtime.state import HubKey
 from felix_sdk import DeviceDriver, DeviceUnreachableError
 
@@ -125,7 +132,7 @@ def _join_refused(url: str, status: int) -> str:
 
 
 class HubLink:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - where the hub is, then what the node offers it
         self,
         find: Callable[[], HubKey | None],
         hello: Hello,
@@ -133,6 +140,7 @@ class HubLink:
         joined: bool = False,
         speaker: Speaker | None = None,
         devices: DeviceDriver | None = None,
+        setup: SetupRunner | None = None,
     ) -> None:
         """`find` says, before each attempt, where the hub is and which token it takes.
 
@@ -141,7 +149,8 @@ class HubLink:
 
         Announcements play on `speaker`; a node without one shouldn't declare `audio_out`.
         The hub learns and sets `devices`, every driver's; a node without them shouldn't declare
-        `devices`.
+        `devices`. The hub lists and starts the flows `setup` runs; a node without them shouldn't
+        declare `setup`.
         """
         self._find = find
         self._joined = joined
@@ -161,6 +170,7 @@ class HubLink:
         self._unreachable_said = False
         self._closing: set[asyncio.Task[None]] = set()
         self._devices = devices
+        self._setup = setup
         self._serving: set[asyncio.Task[None]] = set()
         self.tried = asyncio.Event()
         """Set once the first attempt to connect has succeeded or failed."""
@@ -265,6 +275,8 @@ class HubLink:
                 self._connection, self._unreachable_said = connection, False
                 _say(f"felix-node: connected to {self._url} as {self._hello.node}")
                 self.tried.set()
+                if self._setup is not None:
+                    await connection.send(self._setup.setups().model_dump_json())
                 if self._devices is not None:
                     reporting = asyncio.create_task(self._report(connection, self._devices))
                 async for frame in connection:
@@ -279,6 +291,8 @@ class HubLink:
                 self._end_announcement()  # the speaker plays what came
                 if reporting:
                     reporting.cancel()
+                if self._setup is not None:
+                    self._setup.cancel_all()  # nobody is left to answer them
         why = _closed(connection)
         if self._replies:
             self._replies.put_nowait(_Lost(why))
@@ -296,6 +310,8 @@ class HubLink:
                 self._serve(self._set(connection, asked))
             case GetDevice() as asked:
                 self._serve(self._get(connection, asked))
+            case SetupStart() | SetupAnswer() | SetupCancel():
+                self._take_setup(reply, connection)
             case Announce(sample_rate=rate) if self._announcement is None:
                 self._announcement = asyncio.Queue()
                 self._announcing = asyncio.create_task(self._announce(self._announcement, rate))
@@ -309,6 +325,29 @@ class HubLink:
                 raise _BrokenProtocolError(f"{_named(reply)} outside a turn")
             case _:
                 self._replies.put_nowait(reply)
+
+    def _take_setup(
+        self, request: SetupStart | SetupAnswer | SetupCancel, connection: ClientConnection
+    ) -> None:
+        if self._setup is None:
+            raise _BrokenProtocolError(f"{request.type} to a node without setup")
+        match request:
+            case SetupStart() as start:
+                self._setup.start(start, partial(_send_setup, connection))
+            case SetupAnswer() as answer:
+                self._setup.answer(answer)
+            case SetupCancel(flow=flow):
+                self._setup.cancel(flow)
+
+    async def refresh(self) -> None:
+        """Tells the hub anew what this node sets up and reaches, as after a setup."""
+        if (connection := self._connection) is None:
+            return
+        with suppress(ConnectionClosed):
+            if self._setup is not None:
+                await connection.send(self._setup.setups().model_dump_json())
+        if self._devices is not None:
+            await self._report(connection, self._devices)
 
     @staticmethod
     async def _report(connection: ClientConnection, devices: DeviceDriver) -> None:
@@ -494,6 +533,10 @@ class _Turn:
 
     async def _send(self, message: PhraseStart | PhraseEnd) -> None:
         await self._connection.send(message.model_dump_json(exclude_none=True))
+
+
+async def _send_setup(connection: ClientConnection, message: SetupStep | SetupEnd) -> None:
+    await connection.send(message.model_dump_json())
 
 
 def _parse(frame: str) -> HubMessage:

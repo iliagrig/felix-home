@@ -64,7 +64,7 @@ sequenceDiagram
 - A flow runs on the role whose config enables the plugin: Tuya's on the node at home, where its keys stay; Spotify's on the hub.
 - The hub drives every flow: nodes dial only the hub, and an interface needs one address.
 - An interface is a client of the hub, over the admin channel. `felix setup` is the first; the dashboard speaks the same messages.
-- Once a flow is done, its role starts the plugin's providers anew: a driver's devices reach the hub within a second.
+- Once a flow is done, its role starts the plugin's driver anew and lists its flows again: the devices reach the hub within a second. A driver that couldn't start for want of setup counts as enabled meanwhile, so its node declares `devices` from the start.
 
 ## Steps
 
@@ -154,7 +154,7 @@ admin → hub  {"type": "setup_cancel", "flow": "f1"}
 | Step kinds | Free-form UI · JSON Schema forms · a few kinds | Four kinds: codes, QRs, logins and choices fit them, and a terminal draws them as well as a page. A schema form has no QR or wait |
 | Words in steps | Message ids in Fluent · English from the plugin | English from the plugin, used as gettext uses its source strings: translations come with the dashboard, keyed by that text, and the API stays. Not the hub's packs: [0013](../adr/0013-plugins-return-data-hub-picks-words.md) covers what Felix says, and these words are the plugin's own, such as where Smart Life keeps the user code |
 | Which roles offer a flow | Every role with the plugin installed · those whose config enables it | Those whose config enables it: in the workspace every plugin is installed everywhere, and [0018](../adr/0018-devices-behind-one-port-on-the-role-that-reaches-them.md) already says where a driver runs |
-| After a flow | Restart the role · start the plugin's providers anew | Its providers: nothing else stops, and the devices come back within a second |
+| After a flow | Restart the role · start the plugin's driver anew | Its driver: nothing else stops, and the devices come back within a second. Other ports, when a plugin with a flow provides one |
 | What the hub lists | Ask each role · each role reports | Each reports `setups`, as `devices`: listing is instant and shows nodes that left since the hub started |
 | The interface leaves mid-flow | The flow goes on · it's cancelled | Cancelled: a QR or a login waiting for nobody |
 | A second start of the same flow | Refuse · replace | Replace, as a node's second connection does: the first interface hears why |

@@ -76,7 +76,7 @@ A node declares what it can do and gets only those messages:
 | `audio_in` | A phrase's audio | The end of its turn | Now |
 | `audio_out` | | Answers' audio, and [announcements](jobs.md) such as a timer's end | Now |
 | `devices` | Its drivers' devices, and how setting one went | States to set | With [devices](devices.md) |
-| `setup` | Its plugins' setup flows, their steps and ends | Flows to start, answers, cancels | With [setup](setup.md) |
+| `setup` | Its plugins' setup flows, their steps and ends | Flows to start, answers, cancels | Now: [setup](setup.md) |
 | `tools` | Results of commands | Commands to run: `invoke`, `cancel` ([0007](../adr/0007-plugins-in-any-language.md)) | With plugins in other languages |
 | `events` | Changes | | With plugins in other languages |
 

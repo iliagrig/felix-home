@@ -7,7 +7,7 @@ from http import HTTPStatus
 from typing import Literal
 
 import pytest
-from pydantic import TypeAdapter
+from pydantic import BaseModel, TypeAdapter
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.frames import CloseCode
@@ -34,13 +34,22 @@ from felix_protocol import (
     PhraseEnd,
     PhraseStart,
     SetDevice,
+    SetupAnswer,
+    SetupEnd,
+    SetupForm,
+    SetupInfo,
+    Setups,
+    SetupStart,
+    SetupStep,
     Speak,
     TurnEnd,
     Wake,
     Welcome,
 )
+from felix_runtime.config import load
+from felix_runtime.setup import SetupRunner
 from felix_runtime.state import HubKey
-from felix_sdk import DeviceUnreachableError
+from felix_sdk import DeviceUnreachableError, Plugin, Setup, SetupDone, SetupField
 
 AUDIO = b"\x01\x00" * 1600
 TOKEN = "the node's token"
@@ -204,11 +213,14 @@ LAMP = Device(id="fake:lamp", name="Lamp", kind=DeviceKind.LIGHT)
 
 @asynccontextmanager
 async def linked(
-    port: int, speaker: Speaker | None = None, devices: Driver | None = None
+    port: int,
+    speaker: Speaker | None = None,
+    devices: Driver | None = None,
+    setup: SetupRunner | None = None,
 ) -> AsyncIterator[HubLink]:
     """A node linked to the hub at `port`, once it's online; announcements play on `speaker`."""
     hello = Hello(node="mac", capabilities=frozenset(Capability))
-    link = HubLink(at(port), hello, speaker=speaker, devices=devices)
+    link = HubLink(at(port), hello, speaker=speaker, devices=devices, setup=setup)
     running = asyncio.create_task(link.run())
     try:
         await until(lambda: link.online)
@@ -781,3 +793,88 @@ def test_a_joined_hub_that_refuses_the_token_stops_the_node() -> None:
         r" to join it again, run felix invite on the hub$",
     ):
         run(removed)
+
+
+USER_CODE = SetupField(name="code", label="User code")
+
+
+def tuya(started: list[str] | None = None) -> SetupRunner:
+    """Sets tuya up on mac by a user code; notes each plugin started anew after it."""
+    plugin = Plugin("tuya")
+
+    @plugin.setup
+    async def link(setup: Setup) -> SetupDone:
+        answer = await setup.form(USER_CODE)
+        return SetupDone(text=f"Linked {answer['code']}")
+
+    class Tables(BaseModel):
+        pass
+
+    async def started_anew(name: str) -> None:
+        if started is not None:
+            started.append(name)
+
+    _, config = load([plugin], {}, {}, role="node", tables=Tables)
+    return SetupRunner([plugin], config, node="mac", after=started_anew)
+
+
+def test_a_node_lists_its_flows_after_hello_and_runs_one_the_hub_starts() -> None:
+    hub, started = Hub(), list[str]()
+
+    async def set_up() -> None:
+        async with hub.serving() as port, linked(port, setup=tuya(started)) as link:
+            await until(lambda: bool(hub.got))
+            connection = hub.connections[0]
+            await connection.send(SetupStart(flow="1", plugin="tuya").model_dump_json())
+            await until(lambda: len(hub.got) == 2)
+            answer = SetupAnswer(flow="1", values={"code": "ab12cd"})
+            await connection.send(answer.model_dump_json())
+            await until(lambda: started == ["tuya"])
+            await link.refresh()
+            await until(lambda: len(hub.got) == 4)
+
+    run(set_up)
+    listed = Setups(setups=(SetupInfo(plugin="tuya", node="mac"),))
+    assert hub.got == [
+        listed,
+        SetupStep(flow="1", step=SetupForm(fields=(USER_CODE,))),
+        SetupEnd(flow="1", step=SetupDone(text="Linked ab12cd")),
+        listed,
+    ]
+
+
+def test_a_lost_link_cancels_the_flows_it_started() -> None:
+    hub, started = Hub(), list[str]()
+
+    async def drop() -> None:
+        async with hub.serving() as port, linked(port, setup=tuya(started)) as link:
+            await until(lambda: bool(hub.got))
+            connection = hub.connections[0]
+            await connection.send(SetupStart(flow="1", plugin="tuya").model_dump_json())
+            await until(lambda: len(hub.got) == 2)
+            await connection.close()
+            await until(lambda: len(hub.connections) == 2 and link.online)
+            answer = SetupAnswer(flow="1", values={"code": "ab12cd"})
+            await hub.connections[1].send(answer.model_dump_json())
+            await asyncio.sleep(0.05)
+
+    run(drop)
+    assert started == []
+    assert not any(isinstance(message, SetupEnd) for message in hub.got)
+
+
+def test_setup_start_to_a_node_without_setup_breaks_the_protocol(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hub = Hub()
+
+    async def start() -> int | None:
+        async with hub.serving() as port, linked(port):
+            await until(lambda: bool(hub.connections))
+            connection = hub.connections[0]
+            await connection.send(SetupStart(flow="1", plugin="tuya").model_dump_json())
+            await connection.wait_closed()
+            return connection.close_code
+
+    assert run(start) == CloseCode.PROTOCOL_ERROR
+    assert "setup_start to a node without setup" in capsys.readouterr().err
