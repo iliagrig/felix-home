@@ -22,6 +22,7 @@ felix-home/
 │   ├── langid/               # lingua
 │   ├── wakeword/             # livekit: runs a baked wake word model
 │   ├── device/               # tuya
+│   ├── music/                # spotify
 │   ├── notify/               # phone push, messengers
 │   └── media/                # mpv
 ├── training/                 # tools that make our models, Apache-2.0, each its own uv project

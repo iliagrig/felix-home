@@ -21,6 +21,7 @@
 | [0017](0017-conversations-memory-per-node-and-follow-ups.md) | Conversations: a memory per node and follow-ups without the name | Proposed |
 | [0018](0018-devices-behind-one-port-on-the-role-that-reaches-them.md) | Devices behind one port, on the role that reaches them | Proposed |
 | [0019](0019-setup-flows-plugins-describe-steps-the-hub-drives-them.md) | Setup flows: plugins describe the steps, the hub drives them | Proposed |
+| [0020](0020-music-one-skill-over-a-service-port.md) | Music: one skill over a service port, Spotify through its Web API | Proposed |
 
 ## Rules
 
