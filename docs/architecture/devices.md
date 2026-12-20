@@ -98,7 +98,7 @@ sequenceDiagram
 | Step | How |
 |---|---|
 | Link | `felix setup tuya`, a [setup flow](setup.md) on the node: the user code from Smart Life, a QR scanned in the app. The cloud returns each device's name, room, category, local key and data points |
-| Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard |
+| Find | UDP broadcasts on 6666, 6667 and 7000 give each device's IP and protocol version, 3.1 to 3.5. The driver listens while it runs, as IPs change, and asks as the app does when a device isn't heard. An answer to that request reaches one socket only, so every listener in the process shares what it hears: the setup flow's, beside the driver's |
 | Kind | By Tuya category: `dj`, `dd`, `xdd`, `fwd`, `dc` are lights; `cz`, `pc` are plugs; `kg` switches. Others are left out and logged |
 | Set | The data point for `switch_led`, `switch_1` or `switch`, through [tinytuya](https://github.com/jasonacox/tinytuya), a connection per command |
 | Light | `work_mode`, then `bright_value`, `temp_value` or `colour_data`, `_v2` or not, scaled to the ranges the cloud lists per device, such as 10–1000; all in one message. In colour mode, brightness is the colour's value. The cloud takes a colour as JSON, the LAN as hex, through tinytuya's `BulbDevice` encoders: 12 digits for 0–1000 ranges, 14 for 0–255 |
