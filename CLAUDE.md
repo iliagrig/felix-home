@@ -24,6 +24,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run felix-node` | With the hub running, talk to Felix aloud: say «Феликс» or press Enter, then speak; a pause ends the phrase |
 | `uv run felix chat` | Talk to Felix in text, one phrase per line |
 | `uv run felix setup` | With the hub running, list the plugins to set up; `felix setup tuya` links Smart Life lights and plugs |
+| `uv run felix dashboard` | With the hub running, pair this machine's browser with it and open the dashboard |
 | `cd training/wakeword && uv run felix-wakeword rate Ф+еликс` | Rate a wake word; `bake` writes its model, `train` fine-tunes it |
 
 ## Design before code
