@@ -31,8 +31,8 @@ tuya   mac   9 devices
 
 ```mermaid
 flowchart LR
-    CLI["felix setup<br/>terminal, now"] -->|felix.admin.v1| H["Hub<br/>drives flows, relays steps"]
-    WEB["Web dashboard<br/>later"] -.->|felix.admin.v1| H
+    CLI["felix setup<br/>terminal"] -->|felix.admin.v1| H["Hub<br/>drives flows, relays steps"]
+    WEB["Dashboard<br/>browser"] -->|felix.admin.v1| H
     H --> HP["Hub's plugins<br/>spotify, with music"]
     H -->|"felix.v1, setup"| N["Node at home<br/>tuya"]
 ```

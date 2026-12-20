@@ -64,6 +64,8 @@ server$ docker compose exec hub felix setup         # what can be set up, where,
 server$ docker compose exec hub felix setup tuya    # set one up
 ```
 
+Or in the browser: `docker compose exec hub felix dashboard` prints a link that pairs it with the hub. The [dashboard](../architecture/dashboard.md) shows the rooms, sets plugins up, and adds a phone by QR.
+
 ## Update or roll back
 
 ```sh
