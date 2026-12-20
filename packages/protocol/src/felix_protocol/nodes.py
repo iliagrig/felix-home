@@ -101,6 +101,14 @@ class TurnEnd(BaseModel, frozen=True):
     goes up as a follow-up."""
 
 
+class ListenEnd(BaseModel, frozen=True):
+    """`turn`'s window, which `TurnEnd.listen` opened, closed without a phrase: silence, or an
+    announcement."""
+
+    type: Literal["listen_end"] = "listen_end"
+    turn: Turn
+
+
 class Announce(BaseModel, frozen=True):
     """Between turns, unasked, such as a timer's end: its audio follows, until `AnnounceEnd`."""
 
@@ -173,6 +181,7 @@ type NodeMessage = Annotated[
     Hello
     | PhraseStart
     | PhraseEnd
+    | ListenEnd
     | Devices
     | DeviceSet
     | DeviceGot

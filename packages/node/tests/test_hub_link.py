@@ -30,6 +30,7 @@ from felix_protocol import (
     DeviceState,
     GetDevice,
     Hello,
+    ListenEnd,
     NodeMessage,
     PhraseEnd,
     PhraseStart,
@@ -293,6 +294,21 @@ def test_a_follow_up_says_so_and_its_answer_may_open_another_window() -> None:
 
     assert run(talk) == Ended(Outcome.ANSWERED, listen=8)
     assert hub.got[0] == PhraseStart(turn=1, follow_up=True)
+
+
+def test_a_window_closed_in_silence_tells_the_hub_for_the_last_turn() -> None:
+    hub = Hub(listens)
+
+    async def talk() -> None:
+        async with hub.serving() as port, linked(port) as link:
+            await link.listened()  # no turn yet: nothing to say
+            await link.turn(phrase(AUDIO), Speaker())
+            await link.turn(phrase(AUDIO), Speaker(), follow_up=True)
+            await link.listened()
+            await until(lambda: isinstance(hub.got[-1], ListenEnd))
+
+    run(talk)
+    assert [m for m in hub.got if isinstance(m, ListenEnd)] == [ListenEnd(turn=2)]
 
 
 def test_a_turn_logs_how_long_the_answer_took_to_start(caplog: pytest.LogCaptureFixture) -> None:

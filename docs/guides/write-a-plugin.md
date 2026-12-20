@@ -93,7 +93,7 @@ The hub calls the factory only if it picks this plugin, so load models there, no
 
 A `DeviceDriver` reaches devices of one vendor: it lists them with their `features`, sets a `DeviceState` and reads it. It runs on the role whose config file has its table, `[plugins.<name>]`, beside every other driver ([devices](../architecture/devices.md#api)). Keys from linking an account go in `state_dir("<name>")`, readable by its user only.
 
-A `MusicService` plays music on the speaker it keeps for each node, on the hub: one runs, as `[providers] music_service` picks. Commands reach it through `ctx.music`, bound to the caller's node; it raises `MusicError` with why, and lowers a node's speaker while Felix talks there ([music](../architecture/music.md#api)).
+A `MusicService` plays music on the speaker it keeps for each node, on the hub: one runs, as `[providers] music_service` picks. Commands reach it through `ctx.music`, bound to the caller's node; it raises `MusicError` with why, and lowers a node's speaker while Felix listens and talks there ([music](../architecture/music.md#api)).
 
 ## Setup
 

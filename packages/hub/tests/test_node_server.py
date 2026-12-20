@@ -46,6 +46,7 @@ from felix_protocol import (
     GetDevice,
     Hello,
     HubMessage,
+    ListenEnd,
     PhraseEnd,
     PhraseStart,
     SetDevice,
@@ -510,6 +511,68 @@ def test_music_plays_lower_on_a_node_while_it_talks() -> None:
 
     run(talk, music=speakers)
     assert speakers.calls == ["duck mac", "unduck mac", "duck kitchen", "unduck kitchen"]
+
+
+def test_music_stays_low_until_the_node_stops_listening() -> None:
+    speakers = Speakers()
+
+    async def talk(hub: Hub) -> list[str]:
+        async with await node(hub) as connection:
+            await say(connection, 1, SECOND)
+            assert (await answer(connection))[-1] == TurnEnd(turn=1, listen=LISTEN)
+            await say(connection, 2, SECOND, follow_up=True)
+            assert (await answer(connection))[-1] == TurnEnd(turn=2, listen=LISTEN)
+            await asyncio.sleep(0.01)
+            low = list(speakers.calls)
+            await connection.send(ListenEnd(turn=2).model_dump_json())
+            await asyncio.sleep(0.01)
+            return low
+
+    assert run(talk, model=FakeLanguageModel([["Да."]]), music=speakers) == ["duck mac"]
+    assert speakers.calls == ["duck mac", "unduck mac"]
+
+
+def test_music_comes_back_when_the_link_drops_while_the_node_listens() -> None:
+    speakers = Speakers()
+
+    async def talk(hub: Hub) -> None:
+        async with await node(hub) as connection:
+            await say(connection, 1, SECOND)
+            await answer(connection)
+        await asyncio.sleep(0.05)
+
+    run(talk, model=FakeLanguageModel([]), music=speakers)
+    assert speakers.calls == ["duck mac", "unduck mac"]
+
+
+def test_music_comes_back_without_listen_end_and_one_late_is_no_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("felix_hub.adapters.node_server.LISTEN_END_WITHIN", 0.05)
+    speakers = Speakers()
+
+    async def talk(hub: Hub) -> list[HubMessage | bytes]:
+        async with await node(hub) as connection:
+            await say(connection, 1, SECOND)
+            await answer(connection)
+            await asyncio.sleep(0.1)
+            assert speakers.calls == ["duck mac", "unduck mac"]
+            await connection.send(ListenEnd(turn=1).model_dump_json())
+            await say(connection, 2, SECOND)
+            return await answer(connection)
+
+    assert run(talk, model=FakeLanguageModel([]), music=speakers)[-1] == TurnEnd(
+        turn=2, listen=LISTEN
+    )
+
+
+def test_listen_end_needs_audio_in() -> None:
+    async def listened(hub: Hub) -> tuple[int | None, str | None]:
+        connection = await node(hub, capabilities={Capability.AUDIO_OUT})
+        await connection.send(ListenEnd(turn=1).model_dump_json())
+        return await closed(connection)
+
+    assert run(listened) == (CloseCode.PROTOCOL_ERROR, "listen_end without audio_in")
 
 
 def test_a_node_without_audio_out_gets_no_announcement() -> None:

@@ -60,3 +60,7 @@ class Hub(Protocol):
         `wake`: the wake word started it. `follow_up`: speech started it, once an answer played.
         """
         ...
+
+    async def listened(self) -> None:
+        """The last turn's window closed without a phrase: the hub brings the music back up."""
+        ...

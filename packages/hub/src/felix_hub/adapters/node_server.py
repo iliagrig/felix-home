@@ -53,6 +53,7 @@ from felix_protocol import (
     DeviceState,
     GetDevice,
     Hello,
+    ListenEnd,
     NodeMessage,
     PhraseEnd,
     PhraseStart,
@@ -85,6 +86,9 @@ LONGEST_REASON: Final = 123
 """Bytes of a close reason, as WebSocket allows."""
 LISTEN: Final = 8.0
 """Seconds a node hears the room once an answer has played: speech within them is a follow-up."""
+LISTEN_END_WITHIN: Final = 30.0
+"""For a node that never sends `listen_end`, an older one: after this long, its window counts as
+closed."""
 
 _messages: Final = TypeAdapter[NodeMessage](NodeMessage)
 _requests: Final = TypeAdapter[SetupRequest](SetupRequest)
@@ -391,6 +395,9 @@ class _Session:
         """Of the node's wake word, from its last wake: a follow-up may name it too."""
         self._speaking = asyncio.Lock()
         """Held while an answer or an announcement goes out: their audio mustn't mix."""
+        self._window: tuple[int, asyncio.TimerHandle] | None = None
+        """The turn whose window for a follow-up is open, and the clock that closes it if the
+        node never says."""
 
     async def run(self) -> None:
         round_trips = asyncio.create_task(self._log_round_trips())
@@ -406,6 +413,7 @@ class _Session:
             round_trips.cancel()
             if self._turn:
                 self._turn.cancel()  # stops speech to text and text to speech
+            self._close_window()
             self._home.gone(self._name, self)
             self._setup.gone(self._name, self)
             for pending in self._pending.values():
@@ -425,6 +433,8 @@ class _Session:
                 self._phrase = None
             case PhraseEnd(turn=turn):
                 raise ProtocolError(f"phrase_end {turn} outside its phrase")
+            case ListenEnd(turn=turn):
+                self._listened(turn)
             case Hello():
                 raise ProtocolError("hello twice")
             case Devices() if Capability.DEVICES not in self._capabilities:
@@ -509,8 +519,10 @@ class _Session:
         listen = None
         try:
             async with self._music.lowered(self._name):
+                self._close_window()  # this turn keeps the music low now
                 if await self._answer_aloud(phrase):
                     listen = LISTEN
+                    self._open_window(phrase.turn)
         except ConnectionClosed:
             return  # the session ends the turn
         except VoiceError as error:
@@ -524,6 +536,28 @@ class _Session:
         with suppress(ConnectionClosed):
             end = TurnEnd(turn=phrase.turn, failed=failed, listen=listen)
             await self._connection.send(end.model_dump_json(exclude_none=True))
+
+    def _open_window(self, turn: int) -> None:
+        """The music stays low while the node hears the room for a follow-up."""
+        self._music.lower(self._name)
+        closing = asyncio.get_running_loop().call_later(LISTEN_END_WITHIN, self._close_window)
+        self._window = (turn, closing)
+
+    def _listened(self, turn: int) -> None:
+        if Capability.AUDIO_IN not in self._capabilities:
+            raise ProtocolError("listen_end without audio_in")
+        if self._window and self._window[0] == turn:
+            self._close_window()
+        else:
+            log.debug("%s: listen_end %d after its window closed", self._name, turn)
+
+    def _close_window(self) -> None:
+        if self._window is None:
+            return
+        _, closing = self._window
+        closing.cancel()
+        self._window = None
+        self._music.restore(self._name)
 
     async def _answer_aloud(self, phrase: _Phrase) -> bool:
         """Whether a follow-up may come: the answer was spoken, and an agent can judge one."""

@@ -58,6 +58,9 @@ class Hub:
         self.events: list[str] = []
         self.wakes: list[Wake | None] = []
 
+    async def listened(self) -> None:
+        self.events.append("listened")
+
     async def quiet(self) -> bool:
         if not self.announcing:
             return False
@@ -471,6 +474,7 @@ def test_silence_after_an_answer_brings_back_the_word(
     out, _ = awake(monkeypatch, capsys, hub, typing, mics=[woke, room])
     assert out == PROMPT + "woke: 0.60\nstill listening…\n"
     assert hub.follow_ups == [False]
+    assert hub.events == ["listened"]
 
 
 def test_an_announcement_closes_the_window(
@@ -481,7 +485,7 @@ def test_an_announcement_closes_the_window(
     hub.then = lambda: setattr(hub, "announcing", True)
     woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(SPEECH, on_stop=typing.quit)
     awake(monkeypatch, capsys, hub, typing, mics=[woke, room])
-    assert hub.events == ["announcement heard"]
+    assert hub.events == ["announcement heard", "listened"]
     assert hub.follow_ups == [False]
 
 
@@ -503,6 +507,7 @@ def test_enter_during_the_window_starts_a_phrase_as_ever(
     assert out == PROMPT + "woke: 0.60\nstill listening…\nlistening…\n"
     assert hub.follow_ups == [False, False]
     assert room.stopped
+    assert hub.events == [], "the phrase Enter started closes the window"
 
 
 def test_without_voice_activity_detection_no_window_opens(
