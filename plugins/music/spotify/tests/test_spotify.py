@@ -79,6 +79,8 @@ class FakeWebApi:
     queue: list[dict[str, Any]] = field(default_factory=lambda: [NOTHING_ELSE, ONE])
     access_tokens: set[str] = field(default_factory=lambda: {"live"})
     refresh_tokens: set[str] = field(default_factory=lambda: {"refresh"})
+    commands_say: bytes = b""
+    """A body for the player's commands that worked, which Spotify sometimes sends: not JSON."""
     failing: dict[str, httpx.Response | httpx.HTTPError] = field(default_factory=dict)
     """By "METHOD /path": what it answers once instead."""
     calls: list[str] = field(default_factory=list)
@@ -162,7 +164,11 @@ class FakeWebApi:
                 self.volume[query["device_id"]] = int(query["volume_percent"])
             case _:
                 return _error(404, "Service not found")
-        return httpx.Response(204)
+        return (
+            httpx.Response(200, content=self.commands_say)
+            if self.commands_say
+            else httpx.Response(204)
+        )
 
     def _play(self, device: str, body: dict[str, Any] | None) -> None:
         self.device, self.playing = device, True
@@ -296,6 +302,19 @@ def test_resume_plays_what_was_paused_on_the_speaker(home: Home) -> None:
     playing = home.run(lambda spotify: spotify.play("mac"))
     assert (playing.title, playing.paused) == ("One", False)
     assert "PUT /me/player/play?device_id=mac-id" in home.fake.calls
+
+
+def test_a_command_that_worked_works_whatever_its_body(home: Home) -> None:
+    home.fake.item, home.fake.commands_say = ONE, b"ok"
+
+    async def resume_and_pause(spotify: Spotify) -> Playing | None:
+        await spotify.play("mac")
+        await spotify.pause("mac")
+        return await spotify.playing("mac")
+
+    playing = home.run(resume_and_pause)
+    assert playing is not None
+    assert playing.paused
 
 
 def test_resume_brings_what_plays_elsewhere_to_the_nodes_speaker(home: Home) -> None:
