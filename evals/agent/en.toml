@@ -5,7 +5,9 @@
 "why is the sky blue" = []
 "what's the capital of Australia" = []
 "order me a pizza" = []
-"turn on the kitchen lights" = []
+"turn on the kitchen lights" = [
+    { "devices.switch" = { on = true, target = { room = "kitchen", kind = "light" } } },
+]
 "what time is it in Tokyo" = [{ "clock.time_in" = { zone = "Asia/Tokyo" } }]
 "what time is it in New York and in Paris" = [
     { "clock.time_in" = { zone = "America/New_York" } },

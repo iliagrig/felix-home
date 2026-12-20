@@ -333,12 +333,12 @@ Without its key, the plugin is off with a warning, and a phrase the fast path mi
 
 ## Evals
 
-`evals/agent` runs the agent alone, without the fast path, on what it gets in use: questions in words, several commands in one phrase, commands no plugin has, arithmetic and dates said oddly. The tools are the installed skills' commands, run for real: weather asks Open-Meteo.
+`evals/agent` runs the agent alone, without the fast path, on what it gets in use: questions in words, several commands in one phrase, commands no plugin has, arithmetic and dates said oddly. The tools are the installed skills' commands, run for real: weather asks Open-Meteo. The home has one lamp, in the kitchen.
 
 ```toml
 # evals/agent/ru.toml: phrase → the commands it must run; [] answers in words only
 "кто написал «Войну и мир»" = []
-"включи свет на кухне" = []
+"закажи пиццу" = []
 "поставь таймер на 10 минут и скажи, какая завтра погода" = [
     { "timers.start" = { duration = "PT10M" } },
     { "weather.forecast" = { day = "+1" } },

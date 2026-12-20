@@ -17,6 +17,7 @@ from datetime import date, datetime, timedelta
 from functools import cache
 from importlib.metadata import entry_points
 from pathlib import Path
+from typing import Final
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -29,11 +30,12 @@ from felix_hub.application.assistant import language_of
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.config import Config, load
 from felix_hub.application.conversation import Exchange
+from felix_hub.application.home import Registry
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Replies
 from felix_hub.application.voice import SENTENCE_END, sentences
 from felix_hub.bootstrap import PACKS
-from felix_protocol import Actor
+from felix_protocol import Actor, Device, DeviceKind, DeviceState
 from felix_protocol.arithmetic import parse
 from felix_runtime.files import read_env
 from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
@@ -45,6 +47,8 @@ LANGUAGES = sorted(path.stem for path in HERE.glob("*.toml"))
 ZONE = ZoneInfo("Europe/Vienna")
 """The home's: "+1" in the files is tomorrow here."""
 ACTOR = Actor(node="evals")
+KITCHEN: Final = {"en": "Kitchen", "ru": "Кухня"}
+"""The room of the home's one lamp, as its app names it."""
 DAYS = re.compile(r"[+-]\d+")
 MARKDOWN = re.compile(r"[*_`#|\[\]]|^\s*(?:[-•]|\d+\.)\s", re.MULTILINE)
 SENTENCES = 2
@@ -224,7 +228,13 @@ async def _turns(
     turns = []
     for case in cases(language):
         jobs = Jobs(InMemory(), replies)  # each phrase on a home without timers
-        agent = Agent(model, CommandRegistry(commands.values()), jobs, zone=lambda: ZONE)
+        agent = Agent(
+            model,
+            CommandRegistry(commands.values()),
+            jobs,
+            zone=lambda: ZONE,
+            home=_home(language),
+        )
         earlier: list[Exchange] = []
         for phrase in case.before:  # a real conversation: replies a made-up one gets wrong
             said = await _turn(agent, phrase, language, earlier)
@@ -236,6 +246,25 @@ async def _turns(
         turn.language = await language_of(turn.text, heard_in=None, detector=detector, among=among)
         turns.append(turn)
     return turns
+
+
+def _home(language: str) -> Registry:
+    """One lamp in the kitchen, which turns on and off."""
+    home = Registry()
+    lamp = Device(id="lamp", name="Lamp", room=KITCHEN[language], kind=DeviceKind.LIGHT)
+    home.report("evals", [lamp], _Lamp())
+    return home
+
+
+class _Lamp:
+    def __init__(self) -> None:
+        self.now = DeviceState(on=False)
+
+    async def set(self, device: str, state: DeviceState) -> None:  # noqa: ARG002 - DeviceLink's
+        self.now = state
+
+    async def state(self, device: str) -> DeviceState:  # noqa: ARG002 - DeviceLink's
+        return self.now
 
 
 async def _turn(
