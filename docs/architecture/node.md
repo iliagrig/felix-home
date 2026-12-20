@@ -18,9 +18,9 @@ mac < Сейчас 14:05.
 $ uv run felix-node
 felix-node: connected to ws://127.0.0.1:8765 as mac
 Say "Феликс" or press Enter: talk, a pause: done, Ctrl-D: quit
-listening…        # Enter, "который час", a pause; the answer plays
+listening…        # «мрр↑»; Enter, "который час", a pause; the answer plays
 turn 1: first audio in 0.21 s
-still listening…  # 8 s for "а в Токио?" without the name
+still listening…  # 8 s for "а в Токио?" without the name; then «мрм↓»
 ```
 
 ## Flow
@@ -67,6 +67,21 @@ flowchart LR
 
 `packages/runtime` loads plugins and config for both. Each role runs the plugins for its ports, Silero on the node, Gladia and ElevenLabs on the hub; a role's file that sets another's plugin is an error.
 
+## Sounds
+
+The node tells by sound when it listens, so nobody needs its terminal:
+
+| When | Sound | And |
+|---|---|---|
+| The name or Enter starts a phrase | «мрр↑», a cat perking up: 0.3 s, rising | The hub lowers the [music](music.md) |
+| It goes back to waiting for the name: the follow-up window closed in silence, or none opened | «мрм↓», a cat settling: 0.4 s, falling | The music comes back up |
+
+- None as the window opens: the answer has just ended, and a sound after every answer grows tiresome.
+- The node plays them itself, at once, without a round trip to the hub.
+- Synthesized in code, not recorded: no files, and pitch, length and loudness are numbers to tune. Quieter than Felix's voice.
+- «мрр↑» may overlap the phrase's first word, said in one breath: «Феликс, включи…». Speech to text ignores a short tone; the live check confirms it. The Pi's speakerphone cancels its own sound.
+- `[voice] sounds = false` turns both off.
+
 ## Capabilities
 
 A node declares what it can do and gets only those messages:
@@ -94,7 +109,8 @@ node → hub  {"type": "phrase_end", "turn": 1}
 hub → node  {"type": "speak", "turn": 1, "sample_rate": 24000}
 hub → node  binary: 16-bit mono PCM at that rate
 hub → node  {"type": "turn_end", "turn": 1, "failed": false, "listen": 8}
-node → hub  {"type": "phrase_start", "turn": 2, "follow_up": true}
+node → hub  {"type": "phrase_start", "turn": 2, "follow_up": true}   # speech within 8 s
+node → hub  {"type": "listen_end", "turn": 1}                        # or silence
 hub → node  {"type": "announce", "sample_rate": 24000}   # between turns, unasked
 hub → node  binary: 16-bit mono PCM at that rate
 hub → node  {"type": "announce_end"}
@@ -109,6 +125,7 @@ A node with `setup` exchanges `setups`, `setup_start`, `setup_step`, `setup_answ
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
 - `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
 - `listen`: seconds the node hears the room once the answer has played. Speech that starts within them goes up with `follow_up`: [conversation](agent.md#conversation). Enter closes the window and starts a phrase as ever; a follow-up left unanswered prints nothing. A node without VAD ignores it.
+- `listen_end`: the window closed without a phrase: silence, or an announcement. The hub brings the music back up. For a node that never sends it, an older one, the music comes back 30 s after `turn_end`.
 - Binary frames belong to the open phrase, `speak` or `announce`. `speak` comes with the first audio: nothing heard or nothing to say, `turn_end` without it.
 - The hub announces only between turns. Enter or the wake word during an announcement waits for its end, and the phrase starts there: without the audio from before the word.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
@@ -124,13 +141,17 @@ stateDiagram-v2
     [*] --> Connecting
     Connecting --> Ready: hello
     Connecting --> Connecting: refused, again in 1 s doubling to 10 s
-    Ready --> Turn: Enter, the word, or a follow-up
-    Turn --> Ready: turn_end
+    Ready --> Turn: Enter or the word
+    Turn --> Listening: turn_end with listen
+    Turn --> Ready: turn_end without
+    Listening --> Turn: a follow-up, or Enter
+    Listening --> Ready: silence or an announcement, listen_end
     Ready --> Announcing: announce
     Announcing --> Ready: announce_end
     Ready --> Connecting: link lost
     Turn --> Connecting: link lost
     Announcing --> Connecting: link lost
+    Listening --> Connecting: link lost
 ```
 
 How a lost link is noticed:
@@ -219,6 +240,7 @@ room = "Кухня"    # «выключи свет» said here means this room; 
 
 [voice]
 pause = 0.5
+sounds = true   # «мрр↑» as Felix starts listening, «мрм↓» as it stops
 
 [plugins.silero]
 threshold = 0.5
@@ -271,6 +293,11 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 | Where the node finds its hub | `[node] hub` · what joining saved | What joining saved, or the hub's local file: one place says where the hub is, and nobody types a URL twice |
 | A refused token | Retry · stop | Stop with the reason, as for a mismatched protocol: retrying can't fix it, and a revoked node goes quiet |
 | Node name | Configured · the computer's name | The computer's name, lowercased, up to its first dot; `[node] name` overrides it |
+| Showing that Felix listens | Terminal text · a light · sounds | Sounds (user's ask, 2026-12-20): a node has no screen, and a light needs the Pi's speakerphone. The terminal keeps its text |
+| Which sounds | A bell · a droplet · a cat | A cat, synthesized: Felix is a ginger cat (user's choice, 2026-12-20, from three pairs heard). Recorded ones may come with the mascot |
+| Who plays them | The hub, as audio · the node | The node: at once, and the hub needn't know |
+| Who says the window closed | The hub, by its clock · the node, with `listen_end` | The node: the window opens once the answer has played, which only the node knows. The hub sends `turn_end` as TTS ends, seconds earlier for a long answer |
+| A hub older than `listen_end` | Ask it first · update the hub first | Hub first, as hub and node come from one release: an older hub closes the link on an unknown message |
 | Round trip in the log | Each ping · each turn's line | Each turn's line: a line per ping is 8,640 a day per node, and the link matters during turns. Pings log at debug |
 
 ## Checklist
@@ -279,13 +306,13 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 |---|---|
 | Languages: what the user says and hears | Doesn't apply: a node carries audio, not words |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A failed stage: the hub prints and logs it, the node gets `failed` and says so. A lost link: the node prints it and reconnects; a phrase without a hub isn't recorded. A protocol error closes the connection with the reason on both sides. A refused token or a stale invite: the node prints why and exits, the hub logs who. A mic that sends only silence: the node says where to allow it |
+| Errors: what the user hears, what the logs get | A failed stage: the hub prints and logs it, the node gets `failed` and says so, then «мрм↓». A lost link: the node prints it and reconnects; a phrase without a hub isn't recorded. A protocol error closes the connection with the reason on both sides. A refused token or a stale invite: the node prints why and exits, the hub logs who. A mic that sends only silence: the node says where to allow it |
 | Offline: what works without internet | A node needs its hub. A hub on the same Mac or at home needs no internet to reach it |
 | Users: who asked, what they may do | The node is the actor: `Actor(node="kitchen")`, proven by its token. Per-user voices come with users |
 | Security: untrusted input, secrets | A token for every node, checked before the WebSocket opens; TLS at a proxy, [above](#joining). The hub keeps tokens and codes as SHA-256; a node keeps its token readable by its user only. Every message is checked against its model; frames over 64 KiB and phrases over 15 s are cut off. Nodes are trusted once connected |
-| Latency: how long, against which budget | One round trip to the hub, [above](#latency): ~0 on one machine |
-| Config: what is configurable | `node.toml`: `[node] name, room`, `[voice] pause`, [drivers](devices.md), the VAD and [wake word](wakeword.md#api) plugins' settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
-| Tests: how we check it, evals included | The messages' models. Hub and node, each against a fake peer over a real WebSocket on localhost. End to end: a hub and a node in one test with fake mic, speaker, STT and TTS. Lost links: a proxy in the test cuts or freezes the link, idle and mid-turn, with short timeouts. Joining: a fresh, used and expired code, a name joined again. Tokens: none, unknown, another node's, the local one, a node removed while connected. By hand: two terminals on a Mac; a bad network from macOS's Network Link Conditioner |
+| Latency: how long, against which budget | One round trip to the hub, [above](#latency): ~0 on one machine. The sounds: at once, on the node |
+| Config: what is configurable | `node.toml`: `[node] name, room`, `[voice] pause, sounds`, [drivers](devices.md), the VAD and [wake word](wakeword.md#api) plugins' settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
+| Tests: how we check it, evals included | The messages' models. Hub and node, each against a fake peer over a real WebSocket on localhost. End to end: a hub and a node in one test with fake mic, speaker, STT and TTS. Lost links: a proxy in the test cuts or freezes the link, idle and mid-turn, with short timeouts. Joining: a fresh, used and expired code, a name joined again. Tokens: none, unknown, another node's, the local one, a node removed while connected. Sounds: a fake speaker hears «мрр↑» on the name and on Enter, «мрм↓» when the window closes or none opens, nothing as it opens; `listen_end` after silence and an announcement, not after Enter. By hand: two terminals on a Mac; a bad network from macOS's Network Link Conditioner; the sounds with Spotify playing |
 | Plugin authors: what they have to write | Nothing new: VAD and wake word plugins run on the node |
 
 ## Out of scope
@@ -299,4 +326,5 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 - Finding the hub on the local network: the invite names it.
 - The messages' JSON Schema for other languages: with the first node in another language, as [0007](../adr/0007-plugins-in-any-language.md) asks.
 - Barge-in: needs echo cancellation.
+- Recorded sounds, a voice for the mascot: with the mascot.
 - A command for a node whose link drops: with `tools`, as a job ([0004](../adr/0004-commands-run-as-jobs.md)).
