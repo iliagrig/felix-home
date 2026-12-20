@@ -9,12 +9,12 @@ One page, top to bottom:
 | Section | Shows |
 |---|---|
 | Hero | The ginger cat, breathing; it perks up and listens as the pointer nears. «A voice assistant you run yourself». **Get started**, **GitHub** |
-| Listen | Real exchanges from `felix chat`, each a card with ▶: the phrase as text, Felix's answer in its own voice |
+| Listen | Real exchanges from `felix chat`, each with ▶: the phrase as text, Felix's answer in its own voice |
 | Why Felix | Yours, fast, smart, conversational, room-aware, bilingual, open: the README's points, one line each |
-| How it works | Rooms hear, the hub understands, skills act: one drawing in the brand's style |
+| How it works | Rooms hear, the hub understands, skills act: the dashboard's lit house |
 | What it does | Time, timers, alarms, weather, calculator, lights and plugs, music, and the agent for the rest |
 | Start | The hub in Docker, a node on a Mac or a Pi, «Феликс»: three steps, each linking its guide |
-| Footer | GitHub, the license, EN · RU |
+| Footer | GitHub, the license, English or Русский |
 
 English at `/`, Russian at `/ru/`.
 
@@ -24,7 +24,7 @@ English at `/`, Russian at `/ru/`.
 flowchart LR
     S["web/site<br/>Astro"] -->|PR| P["Vercel preview<br/>a link per PR"]
     S -->|main| V["felixhome.iliagrig.com"]
-    A["scripts/voice<br/>once, with a key"] -->|"answers as Opus, committed"| S
+    A["web/site/scripts/voice.ts<br/>once, with a key"] -->|"answers as MP3, committed"| S
 ```
 
 - Vercel builds `web/site` from GitHub: a preview link on every PR that touches it, production from `main`.
@@ -37,6 +37,8 @@ flowchart LR
 | Host | Vercel · Caddy on the VPS | Vercel: a preview per PR to discuss the design on, no change to the VPS's shared Caddy |
 | Languages | English · Russian · both | Both, English at `/`. A first visit whose browser prefers Russian goes to `/ru/`; the switch is remembered |
 | How it sounds | Text only · recorded answers · a live demo | Recorded answers: they sell the voice and cost nothing per visit. A live demo comes with the browser as a node ([dashboard](dashboard.md#slices), slice 6) |
+| Audio format | Opus · MP3 | MP3, mono 64 kbps: Safari plays Ogg Opus unreliably, and an answer is ~25 KB, loaded on ▶ |
+| Look | The banner's cream · the dashboard's house at dusk | The house at dusk ([dashboard](dashboard.md#decisions)): one brand for both. The cat and the palette live in `web/brand`, which both import |
 | The cat | A picture · the banner's SVG, animated by CSS | The banner's cat, its CSS states: no animation library, crisp at any size |
 | Script | A framework on every section · islands | Plain HTML, and two islands: the player, the language switch. Under 30 KB of script |
 | Fonts | Google Fonts · in the site | Nunito in the site: Cyrillic, no third party |
