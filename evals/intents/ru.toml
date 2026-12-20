@@ -213,6 +213,9 @@ none = [
 ["music.volume"]  # phrase = its arguments
 "громче" = { volume = { step = 10 } }
 "сделай музыку потише" = { volume = { step = -10 } }
+"музыку чуть тише" = { volume = { step = -10 } }
+"убавь звук музыки" = { volume = { step = -10 } }
+"сделай музыку громче" = { volume = { step = 10 } }
 "сделай погромче" = { volume = { step = 10 } }
 "громкость 40 процентов" = { volume = { level = 40 } }
 "громкость на максимум" = { volume = { level = 100 } }

@@ -191,6 +191,8 @@ none = [
 ["music.volume"]  # phrase = its arguments
 "louder" = { volume = { step = 10 } }
 "quieter please" = { volume = { step = -10 } }
+"make the music quieter" = { volume = { step = -10 } }
+"turn the music up a bit" = { volume = { step = 10 } }
 "turn up the volume" = { volume = { step = 10 } }
 "set the volume to 30 percent" = { volume = { level = 30 } }
 "full volume" = { volume = { level = 100 } }
