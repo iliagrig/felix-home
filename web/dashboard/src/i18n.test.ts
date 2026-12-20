@@ -2,8 +2,8 @@ import { expect, test } from "vitest"
 import { duration, fill, strings } from "./i18n"
 
 test("a Russian browser reads Russian, any other English", () => {
-  expect(strings("ru-RU").hub).toBe("Дом")
-  expect(strings("de-AT").hub).toBe("Home")
+  expect(strings("ru-RU").rooms).toBe("Комнаты")
+  expect(strings("de-AT").rooms).toBe("Rooms")
 })
 
 test("both languages have every string, with the same placeholders", () => {

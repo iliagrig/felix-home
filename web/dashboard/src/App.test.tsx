@@ -113,7 +113,7 @@ function started(socket: FakeSocket): string {
 
 test("the home lists the rooms, plugins and browsers the hub reports", async () => {
   await home()
-  expect(screen.getByText("mac").nextSibling?.textContent).toBe("online")
+  expect(screen.getByText("mac").nextSibling?.textContent).toBe("Felix is here")
   expect(screen.getByText("kitchen").nextSibling?.textContent).toMatch(/^asleep since /)
   expect(screen.getByText("9 devices")).toBeTruthy()
   expect(screen.getByText("not set up")).toBeTruthy()
