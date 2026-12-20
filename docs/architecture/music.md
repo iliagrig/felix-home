@@ -152,7 +152,7 @@ class Playing(BaseModel):
 
 
 class MusicFailure(StrEnum):
-    NOT_LINKED = "not_linked"  # felix setup spotify
+    NOT_LINKED = "not_linked"  # none enabled, or not linked: felix setup spotify
     RELINK = "relink"  # the login lapsed
     NO_SPEAKER = "no_speaker"  # the node's isn't on, none plays
     NOT_FOUND = "not_found"
