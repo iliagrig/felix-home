@@ -7,7 +7,7 @@ from typing import Protocol
 from pydantic import JsonValue
 
 from felix_protocol import Actor, CommandSpec, ErrorCode, Failed, Outcome, Succeeded
-from felix_sdk import Command, CommandError, Context, Home, Jobs
+from felix_sdk import Command, CommandError, Context, Home, Jobs, Music
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +25,7 @@ class TurnContext:
     jobs: Jobs
     zone: tzinfo
     home: Home
+    music: Music
 
 
 class CommandRegistry:

@@ -9,6 +9,7 @@ from pydantic import BaseModel, JsonValue
 
 from felix_protocol import JsonSchema
 from felix_sdk.devices import DeviceDriver
+from felix_sdk.music import MusicService
 
 
 @runtime_checkable
@@ -173,6 +174,7 @@ PORTS: tuple[type, ...] = (
     Embedder,
     LanguageDetector,
     LanguageModel,
+    MusicService,
     SpeechToText,
     TextToSpeech,
     VoiceActivityDetector,

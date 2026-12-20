@@ -22,6 +22,7 @@ from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.home import Registry
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
+from felix_hub.application.music import HubMusic
 from felix_hub.application.replies import Arg, Replies
 from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice
@@ -68,7 +69,18 @@ from felix_protocol import (
 from felix_runtime.config import load
 from felix_runtime.setup import SetupRunner
 from felix_runtime.state import directory
-from felix_sdk import DeviceFailure, LanguageModel, Plugin, Setup, ToolCall, Transcript
+from felix_sdk import (
+    DeviceFailure,
+    LanguageModel,
+    MusicRequest,
+    MusicService,
+    Playing,
+    Plugin,
+    Setup,
+    ToolCall,
+    Transcript,
+    VolumeChange,
+)
 from felix_sdk.testing import FakeLanguageModel
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
@@ -148,23 +160,24 @@ class Hub(NamedTuple):
     setup: SetupRelay
 
 
-def run[T](
+def run[T](  # noqa: PLR0913 - the test, then the hub's parts it may swap
     test: Callable[[Hub], Awaitable[T]],
     ears: Ears | None = None,
     mouth: Mouth | None = None,
     *,
     model: LanguageModel | None = None,
     setup: SetupRunner | None = None,
+    music: MusicService | None = None,
 ) -> T:
-    """`test` against a hub on a free port; with an agent on `model` if given, and the hub's own
-    setup flows run by `setup`."""
+    """`test` against a hub on a free port; with an agent on `model` if given, the hub's own
+    setup flows run by `setup`, and `music` playing."""
 
     async def main() -> T:
         voice = Voice(assistant(model), ears or Ears(), mouth or Mouth())
         access = Access(StateFiles(directory()))
         home = Registry()
         relay = SetupRelay(setup)
-        server = NodeServer(voice, access, home, relay)
+        server = NodeServer(voice, access, home, relay, HubMusic(lambda: music))
         async with server.serving("127.0.0.1", 0) as url:
             hub = Hub(url, access.local_token, access, server, home, relay)
             return await asyncio.wait_for(test(hub), timeout=5)
@@ -452,6 +465,49 @@ def test_an_announcement_waits_for_the_turn_to_end() -> None:
 
     answered = [Speak(turn=1, sample_rate=24_000), b"ru|ru done", TurnEnd(turn=1)]
     assert run(announce) == [*answered, *ANNOUNCED]
+
+
+class Speakers:
+    """A music service that only notes each node's speaker lowered and restored."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def play(self, node: str, what: MusicRequest | None = None) -> Playing:
+        raise NotImplementedError
+
+    async def pause(self, node: str) -> None:
+        raise NotImplementedError
+
+    async def skip(self, node: str, by: int) -> Playing:
+        raise NotImplementedError
+
+    async def volume(self, node: str, change: VolumeChange) -> int:
+        raise NotImplementedError
+
+    async def playing(self, node: str) -> Playing | None:
+        raise NotImplementedError
+
+    async def duck(self, node: str) -> None:
+        self.calls.append(f"duck {node}")
+
+    async def unduck(self, node: str) -> None:
+        self.calls.append(f"unduck {node}")
+
+
+def test_music_plays_lower_on_a_node_while_it_talks() -> None:
+    speakers = Speakers()
+
+    async def talk(hub: Hub) -> None:
+        got = await turn(hub, SECOND)
+        assert isinstance(got[-1], TurnEnd)
+        async with await node(hub, "kitchen") as connection:
+            await hub.server.announce("kitchen", timer(), within=1)
+            await received(connection, 3)
+        await asyncio.sleep(0.01)
+
+    run(talk, music=speakers)
+    assert speakers.calls == ["duck mac", "unduck mac", "duck kitchen", "unduck kitchen"]
 
 
 def test_a_node_without_audio_out_gets_no_announcement() -> None:

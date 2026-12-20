@@ -210,7 +210,7 @@ async def play(args: MusicRequest, ctx: Context) -> MusicPlaying | MusicFailed: 
 | Users: who asked, what they may do | Whoever a node hears plays on the home's account. Accounts per person come with users |
 | Security: untrusted input, secrets | Tokens in the hub's state, its user's only. PKCE: no client secret; the code at `/setup/callback` is useless without the verifier, which stays on the hub. Titles reach the agent as data |
 | Latency: how long, against which budget | A matched command: one or two Web API calls, ~0.2 s each from the VPS, within the 1 s budget. By name: the agent's ~1.2 s with a command, plus search and play. Measured in evals |
-| Config: what is configurable | `[plugins.spotify] speakers`, `duck`. Enabled in `hub.toml` |
+| Config: what is configurable | `[plugins.spotify] speakers`, `duck`. On by default, as every plugin but drivers: it plays nothing until linked |
 | Tests: how we check it, evals included | The provider against a fake Web API: search, play, resume, a missing speaker, 401, 403, 404, 429, a lapsed refresh token. The skill with the sdk's fake `MusicService`. The flow with `FakeSetup` and a fake token endpoint. Lowering: a turn on a playing node, the volume set mid-turn. Intent evals: each command in `en` and `ru`; phrases with names reach the agent. Agent evals: «включи Металлику» calls `music.play`. Live: the user's account, the Mac's Spotify app |
 | Plugin authors: what they have to write | A `MusicService` provider and, if it needs a login, a setup flow |
 

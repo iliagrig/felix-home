@@ -16,13 +16,22 @@ from felix_sdk import (
     Embedder,
     LanguageDetector,
     LanguageModel,
+    MusicService,
     Plugin,
     SpeechToText,
     TextToSpeech,
 )
 
 PORTS: Final = frozenset(
-    {DeviceDriver, Embedder, LanguageDetector, LanguageModel, SpeechToText, TextToSpeech}
+    {
+        DeviceDriver,
+        Embedder,
+        LanguageDetector,
+        LanguageModel,
+        MusicService,
+        SpeechToText,
+        TextToSpeech,
+    }
 )
 """The ports the hub uses: a plugin that provides only others runs on the node. Drivers run on
 either, where the config names them."""

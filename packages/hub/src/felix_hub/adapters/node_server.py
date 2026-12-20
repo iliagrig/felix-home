@@ -32,6 +32,7 @@ from felix_hub.application.access import (
 )
 from felix_hub.application.assistant import Answer
 from felix_hub.application.home import Registry
+from felix_hub.application.music import HubMusic
 from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice, VoiceError, addressed, named
 from felix_protocol import (
@@ -100,12 +101,15 @@ class NodeServer:
         access: Access,
         home: Registry | None = None,
         setup: SetupRelay | None = None,
+        music: HubMusic | None = None,
     ) -> None:
-        """`home` learns the devices of nodes that reach some; `setup` relays setup flows."""
+        """`home` learns the devices of nodes that reach some; `setup` relays setup flows;
+        `music` plays lower on a node while it talks."""
         self._voice = voice
         self._access = access
         self._home = home or Registry()
         self._setup = setup or SetupRelay()
+        self._music = music or HubMusic()
         self._nodes: dict[str, ServerConnection] = {}
         self._sessions: dict[str, _Session] = {}
         self._arrived = asyncio.Condition()
@@ -241,7 +245,7 @@ class NodeServer:
             reason = f"another node connected as {name}; give one of them another name"
             self._close_soon(replaced, reason)
         self._nodes[name] = connection
-        session = _Session(self._voice, hello, connection, self._home, self._setup)
+        session = _Session(self._voice, hello, connection, self._home, self._setup, self._music)
         async with self._arrived:
             self._sessions[name] = session
             self._arrived.notify_all()
@@ -353,15 +357,17 @@ class _Session:
     """One node's connection, from its hello on: one turn at a time; and its devices, which it
     sets and reads for the home, as a `DeviceLink`."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913, PLR0917 - the node, then the hub's parts it reaches
         self,
         voice: Voice,
         hello: Hello,
         connection: ServerConnection,
         home: Registry,
         setup: SetupRelay,
+        music: HubMusic,
     ) -> None:
         self._voice = voice
+        self._music = music
         self._name = hello.node
         self._capabilities = hello.capabilities
         self._connection = connection
@@ -495,8 +501,9 @@ class _Session:
         failed = False
         listen = None
         try:
-            if await self._answer_aloud(phrase):
-                listen = LISTEN
+            async with self._music.lowered(self._name):
+                if await self._answer_aloud(phrase):
+                    listen = LISTEN
         except ConnectionClosed:
             return  # the session ends the turn
         except VoiceError as error:
@@ -568,7 +575,7 @@ class _Session:
         """
         if Capability.AUDIO_OUT not in self._capabilities:
             return False
-        async with self._speaking:
+        async with self._speaking, self._music.lowered(self._name):
             await self._connection.send(
                 Announce(sample_rate=self._voice.sample_rate).model_dump_json()
             )

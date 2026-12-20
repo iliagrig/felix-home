@@ -18,6 +18,7 @@ from felix_hub import bootstrap
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import Access, Invited
 from felix_hub.application.home import Registry
+from felix_hub.application.music import HubMusic
 from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice
 from felix_runtime.state import HubKey, read_key, write_key
@@ -279,10 +280,13 @@ class NodeServer:
         self.access: Access | None = None
         self.home: Registry | None = None
         self.setup: SetupRelay | None = None
+        self.music: HubMusic | None = None
         self.found: HubKey | None = None
 
-    def __call__(self, _: Voice, access: Access, home: Registry, setup: SetupRelay) -> NodeServer:
-        self.access, self.home, self.setup = access, home, setup
+    def __call__(
+        self, _: Voice, access: Access, home: Registry, setup: SetupRelay, music: HubMusic
+    ) -> NodeServer:
+        self.access, self.home, self.setup, self.music = access, home, setup, music
         return self
 
     @asynccontextmanager
