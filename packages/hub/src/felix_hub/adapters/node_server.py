@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, suppress
 from http import HTTPStatus
 from typing import Final, NamedTuple
+from urllib.parse import parse_qsl, urlsplit
 from weakref import WeakKeyDictionary
 
 from pydantic import TypeAdapter, ValidationError
@@ -37,6 +38,7 @@ from felix_hub.application.setup import SetupRelay
 from felix_hub.application.voice import Voice, VoiceError, addressed, named
 from felix_protocol import (
     ADMIN_SUBPROTOCOL,
+    CALLBACK_PATH,
     LARGEST_FRAME,
     LONGEST_PHRASE,
     SAMPLE_RATE,
@@ -182,7 +184,12 @@ class NodeServer:
 
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
         """Turns a node away before the WebSocket opens unless its token admits it; an admin,
-        unless it shows the local token."""
+        unless it shows the local token. Answers a browser back from a login."""
+        path = urlsplit(request.path)
+        if path.path == CALLBACK_PATH:
+            if self._setup.callback(dict(parse_qsl(path.query))):
+                return connection.respond(HTTPStatus.OK, "Done: back to Felix.\n")
+            return connection.respond(HTTPStatus.NOT_FOUND, "No login waits for this.\n")
         token = _token(request.headers)
         admission = self._access.admit(token)
         if _offers(request.headers) == {ADMIN_SUBPROTOCOL} and admission != OnThisMachine():

@@ -73,6 +73,15 @@ def test_a_wait_past_its_time_raises_timeout() -> None:
         run(lambda: FakeSetup().wait("Scan", never(), within=0.01))
 
 
+def test_a_fake_login_comes_back_with_the_next_answer() -> None:
+    setup = FakeSetup(answers=[{"code": "c0de"}])
+    link = f"https://accounts.example/authorize?redirect_uri={setup.redirect_uri}"
+    assert run(lambda: setup.login(link, within=60)) == {"code": "c0de"}
+    assert setup.steps == [
+        SetupWait(text="Log in and allow Felix", link=link, within=60, login=True)
+    ]
+
+
 def test_a_plugin_without_a_flow_has_none() -> None:
     assert Plugin("clock").setup_flow is None
 

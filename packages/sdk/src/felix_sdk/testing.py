@@ -200,11 +200,13 @@ class FakeLanguageModel:
 
 @dataclass
 class FakeSetup:
-    """Answers forms from `answers`, in order, and keeps each step it shows; waits as the flow
-    asks, `within` included."""
+    """Answers forms and logins from `answers`, in order, and keeps each step it shows; waits as
+    the flow asks, `within` included."""
 
     answers: list[dict[str, str]] = field(default_factory=list)
+    """A login's: the query the browser came back with, without `state`."""
     steps: list[SetupForm | SetupWait] = field(default_factory=list)
+    redirect_uri: str = "http://127.0.0.1:8765/setup/callback"
 
     async def form(
         self,
@@ -230,3 +232,11 @@ class FakeSetup:
     ) -> T:
         self.steps.append(SetupWait(text=text, qr=qr, link=link, within=within))
         return await asyncio.wait_for(until, within)
+
+    async def login(
+        self, link: str, *, text: str = "Log in and allow Felix", within: float | None = None
+    ) -> dict[str, str]:
+        self.steps.append(SetupWait(text=text, link=link, within=within, login=True))
+        if not self.answers:
+            raise AssertionError(f"login {len(self.steps)} asked, no answer left")
+        return self.answers.pop(0)

@@ -4,6 +4,7 @@ import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 from pydantic import BaseModel, TypeAdapter
@@ -60,6 +61,7 @@ from felix_protocol import (
     Setups,
     SetupStart,
     SetupStep,
+    SetupWait,
     Speak,
     Target,
     TurnEnd,
@@ -1151,6 +1153,91 @@ def test_the_hubs_own_flow_runs_on_the_hub() -> None:
         SetupStep(flow="mine", step=SetupForm(fields=(CODE,))),
         SetupEnd(flow="mine", step=SetupDone(text="Linked ab12cd")),
     ]
+
+
+async def browse(hub: Hub, path: str) -> tuple[int, str]:
+    """A browser's GET on the hub's port: the status and the body."""
+    url = urlsplit(hub.url)
+    reader, writer = await asyncio.open_connection(url.hostname, url.port)
+    writer.write(f"GET {path} HTTP/1.1\r\nHost: {url.netloc}\r\n\r\n".encode())
+    head, _, body = (await reader.read()).partition(b"\r\n\r\n")
+    writer.close()
+    return int(head.split()[1]), body.decode()
+
+
+LOGIN = SetupWait(text="Log in", link="https://accounts.example/authorize?state=s7ate", login=True)
+
+
+def test_a_browser_back_from_a_nodes_login_answers_its_flow_once() -> None:
+    async def back(hub: Hub) -> list[object]:
+        async with await setup_node(hub) as mac, await admin(hub) as interface:
+            await report(interface)
+            start = SetupStart(flow="mine", plugin="tuya", node="mac")
+            await interface.send(start.model_dump_json())
+            started = from_hub.validate_json(await mac.recv())
+            assert isinstance(started, SetupStart)
+            await mac.send(SetupStep(flow=started.flow, step=LOGIN).model_dump_json())
+            await report(interface)
+            seen: list[object] = [await browse(hub, "/setup/callback?code=c0de&state=other")]
+            seen.append(await browse(hub, "/setup/callback?code=c0de&state=s7ate"))
+            seen.append(from_hub.validate_json(await mac.recv()))
+            seen.append(await browse(hub, "/setup/callback?code=c0de&state=s7ate"))
+            return seen
+
+    assert run(back) == [
+        (404, "No login waits for this.\n"),
+        (200, "Done: back to Felix.\n"),
+        SetupAnswer(flow="1", values={"code": "c0de", "state": "s7ate"}),
+        (404, "No login waits for this.\n"),
+    ]
+
+
+def test_a_login_the_flow_moved_past_takes_no_browser() -> None:
+    async def moved_on(hub: Hub) -> tuple[int, str]:
+        async with await setup_node(hub) as mac, await admin(hub) as interface:
+            await report(interface)
+            start = SetupStart(flow="mine", plugin="tuya", node="mac")
+            await interface.send(start.model_dump_json())
+            await mac.recv()
+            await mac.send(SetupStep(flow="1", step=LOGIN).model_dump_json())
+            await report(interface)
+            await mac.send(SetupStep(flow="1", step=SetupForm(fields=(CODE,))).model_dump_json())
+            await report(interface)
+            return await browse(hub, "/setup/callback?code=c0de&state=s7ate")
+
+    assert run(moved_on) == (404, "No login waits for this.\n")
+
+
+def test_a_browser_back_from_the_hubs_own_login_ends_its_flow() -> None:
+    class Tables(BaseModel):
+        pass
+
+    plugin = Plugin("spotify")
+
+    @plugin.setup
+    async def link(setup: Setup) -> SetupDone:
+        query = await setup.login(f"https://accounts.example/authorize?to={setup.redirect_uri}")
+        return SetupDone(text=f"Linked {query['code']}")
+
+    _, config = load([plugin], {}, {}, role="hub", tables=Tables)
+    runner = SetupRunner([plugin], config, redirect_uri=lambda: "http://127.0.0.1:8765/back")
+
+    async def on_the_hub(hub: Hub) -> tuple[object, ...]:
+        async with await admin(hub) as interface:
+            await report(interface)
+            await interface.send(SetupStart(flow="mine", plugin="spotify").model_dump_json())
+            shown = await report(interface)
+            assert isinstance(shown, SetupStep)
+            assert isinstance(shown.step, SetupWait)
+            query = dict(parse_qsl(urlsplit(shown.step.link or "").query))
+            browsed = await browse(hub, f"/setup/callback?code=c0de&state={query['state']}")
+            return query["to"], browsed, await report(interface)
+
+    assert run(on_the_hub, setup=runner) == (
+        "http://127.0.0.1:8765/back",
+        (200, "Done: back to Felix.\n"),
+        SetupEnd(flow="mine", step=SetupDone(text="Linked c0de")),
+    )
 
 
 def test_an_admins_malformed_message_closes_its_channel() -> None:

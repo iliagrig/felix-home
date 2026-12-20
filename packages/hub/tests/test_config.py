@@ -88,3 +88,17 @@ def test_nodes_are_told_the_url_or_where_the_hub_listens(
 ) -> None:
     monkeypatch.setattr(socket, "gethostname", lambda: "pi.local")
     assert load([], {"hub": hub}, {}, languages=LANGUAGES).hub.reachable_at == url
+
+
+@pytest.mark.parametrize(
+    ("hub", "uri"),
+    [
+        ({}, "http://127.0.0.1:8765/setup/callback"),
+        ({"listen": "0.0.0.0:9000"}, "http://127.0.0.1:9000/setup/callback"),
+        ({"url": "wss://felix.example.com"}, "https://felix.example.com/setup/callback"),
+    ],
+)
+def test_a_login_comes_back_through_the_url_else_on_this_machine(
+    hub: dict[str, str], uri: str
+) -> None:
+    assert load([], {"hub": hub}, {}, languages=LANGUAGES).hub.redirect_uri == uri

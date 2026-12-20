@@ -20,6 +20,7 @@ from felix_runtime.setup import SetupRunner
 from felix_runtime.state import HubKey, directory
 from felix_sdk import Plugin, Setup, SetupDone, SetupError, SetupField, SetupValue
 
+CALLBACK = "http://127.0.0.1:8765/setup/callback"
 ROOM = SetupField(name="room", label="Room", choices=("Кухня", "Гостиная"))
 SECRET = SetupField(name="secret", label="Client secret", hint="from the dashboard", secret=True)
 
@@ -51,12 +52,24 @@ def spotify() -> Plugin:
     return plugin
 
 
+def radio() -> Plugin:
+    plugin = Plugin("radio")
+
+    @plugin.setup
+    async def link(setup: Setup) -> SetupDone:
+        query = await setup.login("https://radio.example/login", text="Log in to Radio", within=60)
+        return SetupDone(text=f"Linked {query['code']}")
+
+    return plugin
+
+
 def runner() -> SetupRunner:
     class Tables(BaseModel):
         pass
 
-    plugins = [spotify()]
-    return SetupRunner(plugins, load(plugins, {}, {}, role="hub", tables=Tables)[1])
+    plugins = [spotify(), radio()]
+    config = load(plugins, {}, {}, role="hub", tables=Tables)[1]
+    return SetupRunner(plugins, config, redirect_uri=lambda: CALLBACK)
 
 
 class Typing:
@@ -110,6 +123,25 @@ def test_a_form_shows_what_to_copy_and_open_and_takes_a_choice_by_number() -> No
     assert person.prompts == ["Room: ", "Room: ", "(hidden) Client secret (from the dashboard): "]
 
 
+class Pasting(Typing):
+    """A person whose browser ended on a page that didn't open: they paste its address."""
+
+    def ask(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        [state] = re.findall(r"state=(\S+)", self.out.getvalue())
+        return f"{CALLBACK}?code=c0de&state={state}"
+
+
+def test_a_login_takes_the_address_the_browser_ended_on() -> None:
+    person = Pasting()
+    assert at_a_hub(lambda key, _: setup(key, "radio", None, person.terminal)) == 0
+    lines = person.out.getvalue().splitlines()
+    assert lines[:2] == ["Setting up radio on hub.", "Log in to Radio within 1 minute:"]
+    assert lines[2].startswith("  https://radio.example/login?state=")
+    assert lines[3:] == ["Linked c0de."]
+    assert person.prompts == ["Or paste the address your browser ended on: "]
+
+
 def test_a_failed_flow_says_why_and_exits_1() -> None:
     person = Typing("Кухня", "wrong")
     assert at_a_hub(lambda key, _: setup(key, "spotify", None, person.terminal)) == 1
@@ -157,6 +189,7 @@ def test_the_listing_names_each_role_and_status() -> None:
     assert at_a_hub(listed) == 0
     assert person.out.getvalue() == (
         "spotify  hub  not set up\n"
+        "radio    hub  not set up\n"
         "tuya     mac  9 devices\n"
     )  # fmt: skip
 

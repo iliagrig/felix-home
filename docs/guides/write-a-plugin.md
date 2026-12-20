@@ -114,11 +114,11 @@ def status() -> str | None:
     return f"{len(devices)} devices" if linked() else None
 ```
 
-Raise `SetupError("…")` with a sentence for the person when it fails. Keep what it yields in `state_dir("<name>")`; once it's done, the role starts the plugin's driver anew. How: [setup](../architecture/setup.md).
+A login in the browser is `await setup.login(authorize_url)`: the query it came back to `setup.redirect_uri` with. Raise `SetupError("…")` with a sentence for the person when it fails. Keep what it yields in `state_dir("<name>")`; once it's done, the role starts the plugin's driver or music service anew. How: [setup](../architecture/setup.md).
 
 ## Test
 
-Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules, and its `music` plays one speaker. `FakeSetup` answers a setup flow's forms and keeps its steps.
+Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules, and its `music` plays one speaker. `FakeSetup` answers a setup flow's forms and logins and keeps its steps.
 
 ```python
 def test_now_is_aware() -> None:

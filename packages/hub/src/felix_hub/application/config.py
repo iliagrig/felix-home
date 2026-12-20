@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from felix_runtime import config
+from felix_runtime.setup import callback_of
 from felix_sdk import Plugin
 
 
@@ -73,6 +74,14 @@ class HubConfig(BaseModel, extra="forbid", frozen=True):
         if _anywhere(host):
             host = socket.gethostname()
         return f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
+
+    @property
+    def redirect_uri(self) -> str:
+        """Where a login in the browser comes back to: through `url`, else on this machine."""
+        if self.url:
+            return callback_of(self.url)
+        _, port = address(self.listen)
+        return callback_of(f"ws://127.0.0.1:{port}")
 
     @property
     def zone(self) -> tzinfo | None:

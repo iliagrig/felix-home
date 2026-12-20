@@ -249,7 +249,10 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
         elif drivers:
             home.report(HUB, await drivers.devices(), drivers)
 
-    relay = SetupRelay(SetupRunner(plugins, config, after=started_anew))
+    redirect_uri = config.hub.redirect_uri
+    relay = SetupRelay(
+        SetupRunner(plugins, config, after=started_anew, redirect_uri=lambda: redirect_uri)
+    )
     access = Access(StateFiles(directory()))
     server = NodeServer(Voice(assistant, stt, tts), access, home, relay, music)
     try:
