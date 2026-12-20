@@ -93,17 +93,17 @@ A plugin, in `felix-sdk`:
 
 ```python
 plugin = Plugin("tuya", config=TuyaConfig)
-WHERE = "Smart Life → Me → Settings → Account and Security → User Code"
+CODE = SetupField(name="code", label="User code", hint="Smart Life → Me → Settings → …")
 
 
 @plugin.setup
-async def link(setup: Setup, config: TuyaConfig) -> Done:
-    answer = await setup.form(Field("code", "User code", hint=WHERE))
+async def link(setup: Setup, config: TuyaConfig) -> SetupDone:
+    answer = await setup.form(CODE)
     token = await qr_token(answer["code"])  # raises SetupError("Tuya refused the user code: …")
     qr = f"tuyaSmart--qrLogin?token={token}"
     session = await setup.wait("Scan this in Smart Life", scanned(token), qr=qr, within=300)
     ...
-    return Done(f"Linked {len(devices)} devices, {heard} found on this network", table=rows)
+    return SetupDone(text=f"Linked {len(devices)} devices", table=rows)
 
 
 @plugin.setup_status
@@ -111,9 +111,11 @@ def status() -> str | None:
     """What `felix setup` lists; None: not set up."""
 ```
 
-- `setup.wait(text, awaitable, …)` shows the step, awaits the plugin's own awaitable, returns its result; past `within`, the flow fails.
+- `setup.form(*fields, text=, values=, link=)` returns an answer per field, by name, stripped.
+- `setup.wait(text, awaitable, qr=, link=, within=)` shows the step, awaits the plugin's own awaitable, returns its result. Past `within`, it raises TimeoutError: the flow fails, unless the plugin catches it to say why in its own words.
 - `SetupError("…")` ends the flow as `failed` with that sentence. Anything else: `tuya failed: see mac's log`, the traceback in that log.
-- The handler asks for its parameters by type, as a command does ([config](config.md#api)).
+- The flow and its status ask for their parameters by type, as a command does ([config](config.md#api)).
+- In a plugin's tests, `felix_sdk.testing.FakeSetup` answers its forms and keeps its steps.
 
 The CLI:
 

@@ -38,6 +38,9 @@ from felix_protocol import (
     NoTimers,
     OnOff,
     Reply,
+    SetupDone,
+    SetupField,
+    SetupValue,
     Shade,
     SoonestAlarmCancelled,
     SoonestTimerCancelled,
@@ -81,6 +84,7 @@ from felix_sdk.providers import (
     Woke,
 )
 from felix_sdk.settings import secret
+from felix_sdk.setup import Setup, SetupError, SetupFlow
 from felix_sdk.state import state_dir
 
 __all__ = [
@@ -137,6 +141,12 @@ __all__ = [
     "Plugin",
     "Replay",
     "Reply",
+    "Setup",
+    "SetupDone",
+    "SetupError",
+    "SetupField",
+    "SetupFlow",
+    "SetupValue",
     "Shade",
     "SoonestAlarmCancelled",
     "SoonestTimerCancelled",

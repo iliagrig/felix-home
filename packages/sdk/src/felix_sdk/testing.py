@@ -1,12 +1,23 @@
 """Fakes for testing plugins without a hub."""
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+import asyncio
+from collections.abc import AsyncIterator, Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 
 from pydantic import BaseModel
 
-from felix_protocol import Actor, Device, DeviceState, Reply, Target
+from felix_protocol import (
+    Actor,
+    Device,
+    DeviceState,
+    Reply,
+    SetupField,
+    SetupForm,
+    SetupValue,
+    SetupWait,
+    Target,
+)
 from felix_sdk.devices import DeviceFailure
 from felix_sdk.jobs import Job, JobHandler
 from felix_sdk.providers import Message, Replay, Tool, ToolCall
@@ -127,3 +138,37 @@ class FakeLanguageModel:
             if isinstance(item, Exception):
                 raise item
             yield item
+
+
+@dataclass
+class FakeSetup:
+    """Answers forms from `answers`, in order, and keeps each step it shows; waits as the flow
+    asks, `within` included."""
+
+    answers: list[dict[str, str]] = field(default_factory=list)
+    steps: list[SetupForm | SetupWait] = field(default_factory=list)
+
+    async def form(
+        self,
+        *fields: SetupField,
+        text: str | None = None,
+        values: Sequence[SetupValue] = (),
+        link: str | None = None,
+    ) -> dict[str, str]:
+        self.steps.append(SetupForm(text=text, values=tuple(values), link=link, fields=fields))
+        if not self.answers:
+            raise AssertionError(f"form {len(self.steps)} asked, no answer left")
+        answer = self.answers.pop(0)
+        return {field.name: answer[field.name].strip() for field in fields}
+
+    async def wait[T](
+        self,
+        text: str,
+        until: Awaitable[T],
+        *,
+        qr: str | None = None,
+        link: str | None = None,
+        within: float | None = None,
+    ) -> T:
+        self.steps.append(SetupWait(text=text, qr=qr, link=link, within=within))
+        return await asyncio.wait_for(until, within)
