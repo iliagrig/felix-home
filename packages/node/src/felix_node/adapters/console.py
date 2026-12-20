@@ -7,10 +7,11 @@ See docs/architecture/node.md#goal and docs/architecture/wakeword.md#goal.
 import asyncio
 import sys
 import threading
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Sequence
 from dataclasses import replace
 from typing import Any, Protocol
 
+from felix_node.application import sounds
 from felix_node.application.listening import DetectionError, Listener
 from felix_node.application.talk import (
     Hub,
@@ -30,19 +31,58 @@ class Recording(Protocol):
     def __aiter__(self) -> AsyncIterator[bytes]: ...
 
 
-async def talk(
+async def talk(  # noqa: PLR0913 - the node's parts, then its one setting
     hub: Hub,
     listener: Listener,
     speaker: Speaker,
     record: Callable[[], Recording],
     waker: Waker | None = None,
+    *,
+    sounds: bool = False,
 ) -> None:
     """Until Ctrl-D: each phrase goes to the hub, and its answer plays.
 
     With a `waker`, the mic stays open between turns: the word starts a phrase, as Enter does.
-    With VAD, speech right after an answer starts one too, if the hub asks for it.
+    With VAD, speech right after an answer starts one too, if the hub asks for it. With `sounds`,
+    one plays as Felix starts listening, and one as it stops.
     """
-    await _Console(hub, listener, speaker, record, waker).run()
+    sounding = _Sounding(speaker, on=sounds)
+    await _Console(hub, listener, sounding, record, waker).run()
+    await sounding.done()
+
+
+class _Sounding:
+    """The speaker, with the node's sounds: a sound starts at once, and what plays next waits
+    for it to end."""
+
+    def __init__(self, speaker: Speaker, *, on: bool) -> None:
+        self._speaker = speaker
+        self._on = on
+        self._sound: asyncio.Task[None] | None = None
+
+    def sound(self, pcm: bytes) -> None:
+        if self._on:
+            self._sound = asyncio.create_task(self._after(self._sound, pcm))
+
+    async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:
+        await self.done()
+        await self._speaker.play(audio, sample_rate)
+
+    async def done(self) -> None:
+        if self._sound:
+            await asyncio.wait([self._sound])
+
+    async def _after(self, before: asyncio.Task[None] | None, pcm: bytes) -> None:
+        if before:
+            await asyncio.wait([before])
+        try:
+            await self._speaker.play(_once(pcm), sounds.RATE)
+        except Exception as error:
+            _error(f"felix-node: the speaker failed: {error}")
+
+
+async def _once(pcm: bytes) -> AsyncIterator[bytes]:
+    yield pcm
 
 
 class _Console:
@@ -50,7 +90,7 @@ class _Console:
         self,
         hub: Hub,
         listener: Listener,
-        speaker: Speaker,
+        speaker: _Sounding,
         record: Callable[[], Recording],
         waker: Waker | None,
     ) -> None:
@@ -91,11 +131,17 @@ class _Console:
                 woken = replace(woken, before=()) if woken else None
             if recording is None and (recording := _opened(self._record)) is None:
                 continue
-            listen = await self._turn(recording, woken)
-            while listen and not self._quitting:
-                listen = await self._follow_up(listen)
+            await self._converse(recording, woken)
             if self._quitting:
                 return
+
+    async def _converse(self, recording: Recording, woken: Woken | None) -> None:
+        """A phrase and its follow-ups; then the sound of Felix no longer listening."""
+        listen = await self._turn(recording, woken)
+        while listen and not self._quitting:
+            listen = await self._follow_up(listen)
+        if not self._key.done():  # Ctrl-D quits, and Enter starts the next phrase at once
+            self._speaker.sound(sounds.stopped())
 
     @property
     def _quitting(self) -> bool:
@@ -158,6 +204,7 @@ class _Console:
         """
         if follow_up is None:
             _say(f"woke: {woken.wake.score:.2f}" if woken else "listening…")
+            self._speaker.sound(sounds.listening())
         before = follow_up if follow_up is not None else woken.before if woken else ()
         phrase = self._listener.phrase(recording, before=before, speaking=follow_up is not None)
         asking = asyncio.create_task(

@@ -9,6 +9,7 @@ from functools import partial
 import pytest
 
 from felix_node.adapters import console
+from felix_node.application import sounds
 from felix_node.application.listening import Listener
 from felix_node.application.talk import Ended, HubUnreachableError, Outcome, Speaker
 from felix_node.application.waking import Waker
@@ -92,11 +93,14 @@ class Hub:
 
 
 class Speakers:
-    def __init__(self) -> None:
+    def __init__(self, then: Callable[[bytes], object] = lambda _: None) -> None:
+        """`then` hears each sound once it's played."""
         self.played: list[bytes] = []
+        self.then = then
 
     async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:  # noqa: ARG002 - the port's signature
         self.played.append(b"".join([chunk async for chunk in audio]))
+        self.then(self.played[-1])
 
 
 class Recording:
@@ -359,6 +363,8 @@ def awake(  # noqa: PLR0913 - what each test varies
     *,
     mics: list[Mic],
     detector: Knocks | None = None,
+    speaker: Speakers | None = None,
+    sounds: bool = False,
 ) -> tuple[str, str]:
     """Talks with the wake word on; each phrase opens the next of `mics`, then empty ones."""
     monkeypatch.setattr(sys, "stdin", typing)
@@ -367,7 +373,10 @@ def awake(  # noqa: PLR0913 - what each test varies
     async def main() -> None:
         listener, waker = Listener(Loudness(), pause=0.5), Waker(detector or Knocks())
         record = lambda: next(opened, None) or Mic()  # noqa: E731 - a factory in one line
-        await asyncio.wait_for(console.talk(hub, listener, Speakers(), record, waker), 5)
+        speaking = speaker or Speakers()
+        await asyncio.wait_for(
+            console.talk(hub, listener, speaking, record, waker, sounds=sounds), 5
+        )
 
     asyncio.run(main())
     return capsys.readouterr()
@@ -508,6 +517,70 @@ def test_enter_during_the_window_starts_a_phrase_as_ever(
     assert hub.follow_ups == [False, False]
     assert room.stopped
     assert hub.events == [], "the phrase Enter started closes the window"
+
+
+def test_a_sound_marks_where_felix_starts_listening_and_one_where_it_stops(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+
+    def quit_once_it_stops(played: bytes) -> None:
+        if played == sounds.stopped():
+            typing.quit()
+
+    speaker = Speakers(then=quit_once_it_stops)
+    hub = Hub(listens=[0.3])
+    woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(*[HUSH] * 5)
+    awake(monkeypatch, capsys, hub, typing, mics=[woke, room], speaker=speaker, sounds=True)
+    assert speaker.played == [sounds.listening(), b"answer", sounds.stopped()]
+    assert hub.events == ["listened"]
+
+
+def test_no_sound_as_a_follow_up_starts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    speaker = Speakers()
+
+    def after_the_follow_up() -> None:
+        if len(hub.heard) == 2:
+            typing.quit()
+
+    hub = Hub(listens=[0.5], then=after_the_follow_up)
+    woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(*[HUSH] * 4, SPEECH, *[HUSH] * 8)
+    awake(monkeypatch, capsys, hub, typing, mics=[woke, room], speaker=speaker, sounds=True)
+    assert speaker.played[:3] == [sounds.listening(), b"answer", b"answer"]
+
+
+def test_enter_in_the_window_sounds_as_felix_starts_listening_again(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    speaker = Speakers()
+    woke, room, phrase = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(), Mic()
+
+    def speak_once_enter_started_it() -> None:
+        if len(hub.wakes) == 2:
+            phrase.put(SPEECH, *[HUSH] * 5)
+
+    def enter_then_quit() -> None:
+        typing.quit() if len(hub.heard) == 2 else typing.enter()
+
+    hub = Hub(listens=[5], first=speak_once_enter_started_it, then=enter_then_quit)
+    mics = [woke, room, phrase]
+    awake(monkeypatch, capsys, hub, typing, mics=mics, speaker=speaker, sounds=True)
+    listening = sounds.listening()
+    assert speaker.played[:4] == [listening, b"answer", listening, b"answer"]
+
+
+def test_sounds_off_play_only_answers(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    speaker = Speakers()
+    woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(*[HUSH] * 5, on_stop=typing.quit)
+    awake(monkeypatch, capsys, Hub(listens=[0.3]), typing, mics=[woke, room], speaker=speaker)
+    assert speaker.played == [b"answer"]
 
 
 def test_without_voice_activity_detection_no_window_opens(

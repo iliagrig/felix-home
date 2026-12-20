@@ -150,7 +150,14 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
         await asyncio.wait([linking, tried], return_when=asyncio.FIRST_COMPLETED)
         if not linking.done():
             talking = asyncio.create_task(
-                talk(link, listener, speaker, audio.Recording, waker=waker)
+                talk(
+                    link,
+                    listener,
+                    speaker,
+                    audio.Recording,
+                    waker=waker,
+                    sounds=config.voice.sounds,
+                )
             )
             done, _ = await asyncio.wait([linking, talking], return_when=asyncio.FIRST_COMPLETED)
             talking.cancel()
