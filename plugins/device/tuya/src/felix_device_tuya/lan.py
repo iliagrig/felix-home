@@ -33,13 +33,18 @@ class LanError(Exception):
     pass
 
 
+_FOUND: dict[str, Found] = {}
+"""What every `Lan` in the process heard. A device's answer to a discovery request reaches one
+socket on the port, not each: a setup flow beside a running driver hears it through the driver's."""
+
+
 class Lan:
     """Listens for broadcasts once `listen` is called, until `close`."""
 
     def __init__(self, ports: tuple[int, ...] = PORTS, broadcast: str = "255.255.255.255") -> None:
         self._ports = ports
         self._broadcast = broadcast
-        self._found: dict[str, Found] = {}
+        self._found = _FOUND
         self._transports: list[asyncio.DatagramTransport] = []
         self._asked = -ASK_EVERY
 

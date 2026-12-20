@@ -520,23 +520,32 @@ def broadcast(device: str, ip: str, version: str) -> bytes:
     return packet
 
 
-def test_devices_are_found_by_their_broadcasts() -> None:
+async def heard(device: str, ip: str, *, asking: Lan | None = None) -> Found | None:
+    """Where a Lan listening on a port of its own finds `device` broadcasting from `ip`, as
+    `asking`, another Lan, sees it."""
     port = free_port()
+    lan = Lan(ports=(port,), broadcast="127.0.0.1")
+    await lan.listen()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+        sender.sendto(b"noise", ("127.0.0.1", port))
+        sender.sendto(broadcast(device, ip, "3.5"), ("127.0.0.1", port))
+    found = None
+    for _ in range(100):
+        if found := (asking or lan).where(device):
+            break
+        await asyncio.sleep(0.01)
+    lan.close()
+    return found
 
-    async def hear() -> Found | None:
-        lan = Lan(ports=(port,), broadcast="127.0.0.1")
-        await lan.listen()
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as device:
-            device.sendto(b"noise", ("127.0.0.1", port))
-            device.sendto(broadcast("bf1", "192.168.1.20", "3.5"), ("127.0.0.1", port))
-        for _ in range(100):
-            if found := lan.where("bf1"):
-                break
-            await asyncio.sleep(0.01)
-        lan.close()
-        return found
 
-    assert run(hear) == Found("192.168.1.20", 3.5)
+def test_devices_are_found_by_their_broadcasts() -> None:
+    assert run(lambda: heard("bf1", "192.168.1.20")) == Found("192.168.1.20", 3.5)
+
+
+def test_a_lan_knows_what_another_in_the_process_heard() -> None:
+    assert run(lambda: heard("bf9", "192.168.1.29", asking=Lan(ports=()))) == Found(
+        "192.168.1.29", 3.5
+    )
 
 
 def test_a_device_that_doesnt_answer_on_the_lan_fails_there() -> None:
