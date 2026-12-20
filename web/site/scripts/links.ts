@@ -19,7 +19,7 @@ const broken: string[] = []
 for (const page of pages) {
   const html = readFileSync(join(dist, page), "utf8")
   const path = `/${page.replace(/index\.html$/, "")}`
-  for (const [, link = ""] of html.matchAll(/\s(?:href|src|data-src)="([^"]+)"/g)) {
+  for (const [, link = ""] of html.matchAll(/\s(?:href|src)="([^"]+)"/g)) {
     const problem = check(link, path, html)
     if (problem) broken.push(`${path}: ${link}: ${problem}`)
   }

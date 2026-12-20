@@ -24,7 +24,6 @@ const t = strings[lang]
           return (
             <li
               data-room={request.room}
-              data-lang={request.lang}
               data-name={name}
               lang={request.lang === lang ? undefined : request.lang}
             >
@@ -63,14 +62,6 @@ const t = strings[lang]
     <p class="bubble you" data-label={t.hero.you} aria-hidden="true"></p>
     <p class="bubble felix" aria-hidden="true"></p>
     <div class="controls">
-      <button type="button" class="toggle" data-control="sound" aria-pressed="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path class="fill" d="M4 9h4l5-4v14l-5-4H4z"></path>
-          <path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path>
-          <path class="off" d="M16 9.5l5 5M21 9.5l-5 5"></path>
-        </svg>
-        {t.hero.sound}
-      </button>
       <button type="button" class="toggle" data-control="pause" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path class="on fill" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"></path>
