@@ -31,6 +31,7 @@ from felix_protocol import (
     GetDevice,
     Hello,
     HubMessage,
+    ListenEnd,
     PhraseEnd,
     PhraseStart,
     SetDevice,
@@ -269,6 +270,12 @@ class HubLink:
             raise
         finally:
             self._replies = None
+
+    async def listened(self) -> None:
+        if (connection := self._connection) is None or not self._turns:
+            return  # the link was lost: the hub has restored the music already
+        with suppress(ConnectionClosed):
+            await connection.send(ListenEnd(turn=self._turns).model_dump_json())
 
     async def _use(self, connection: ClientConnection) -> None:
         """Until the connection closes."""

@@ -119,6 +119,7 @@ class _Console:
         """Hears the room `listen` seconds: speech that starts within them is a follow-up. Enter
         closes it, to start a phrase as ever. Returns the next window's seconds, if one opens."""
         if (recording := _opened(self._record)) is None:
+            await self._hub.listened()
             return None
         _say("still listening…")
         hearing = asyncio.create_task(self._listener.speech(recording, within=listen))
@@ -136,6 +137,7 @@ class _Console:
             _error(f"felix-node: {error}")
         if before is None or await self._hub.quiet():  # silence, or it heard an announcement
             recording.stop()
+            await self._hub.listened()
             return None
         if not self._hub.online:
             recording.stop()

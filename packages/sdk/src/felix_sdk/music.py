@@ -37,11 +37,11 @@ class MusicService(Protocol):
         ...
 
     async def duck(self, node: str) -> None:
-        """A turn starts on `node`: its speaker plays lower, if it plays."""
+        """Felix starts listening on `node`: its speaker plays lower, if it plays."""
         ...
 
     async def unduck(self, node: str) -> None:
-        """The turn ended: back to the volume before, or to the one the turn set."""
+        """Felix stopped listening: back to the volume before, or to the one a command set."""
         ...
 
 
