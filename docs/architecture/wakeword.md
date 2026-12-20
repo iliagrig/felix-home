@@ -83,7 +83,7 @@ stateDiagram-v2
 - **The pause** counts from speech after the detection. «Феликс… который час» with a breath works; 5 s of silence ends the phrase, as after Enter.
 - **During a turn** the detector is off, and the mic closes once the phrase ends: without echo cancellation, Felix would hear itself.
 - **After an answer** the hub may ask the node to hear the room 8 s more: speech that starts goes up from 0.3 s before it, without the word, as a [follow-up](agent.md#conversation). The detector is off meanwhile: a name at the start counts on the hub.
-- **No sound on a wake** in this version: without echo cancellation, a beep lands in the command. The Mac prints `woke`; a Pi lights an LED, with the Pi node.
+- **A sound on a wake**: «мрр↑», the node's [sounds](node.md#sounds). Without echo cancellation it may land in the command: it's short and quiet, so speech to text ignores it. The Mac also prints `woke`.
 
 ## Rating and baking a word
 
@@ -311,7 +311,7 @@ model = "felix"        # or the path to a model felix-wakeword wrote
 | Who confirms | The node alone · the hub, always · the hub, when the node is unsure | The hub, when unsure: a sure wake doesn't depend on how STT spells a name, and a check costs nothing: the transcript is made anyway |
 | How the hub matches | Edit distance · the word's spellings | Spellings: edit distance 1 takes «Феникс» for «Феликс» |
 | Where spellings live | The hub's config · the model's `.json`, sent with each wake | The model's: one file describes the word, and the hub stays unaware of models |
-| Sound on a wake | A beep · none | None until echo cancellation: a beep would land in the command |
+| Sound on a wake | A beep · none · a cat's chirp | A cat's chirp (user's ask, 2026-12-20): without a screen, nobody knows Felix listens. Short and quiet, as it may land in the command; until then, none for that risk |
 | The tool's code | Another repo · this repo, AGPL · this repo, Apache-2.0, its own uv project | This repo, Apache-2.0, its own project: anyone may reuse it, and torch stays out of `uv sync` |
 | livekit-wakeword's internals | Fork · a wrapper on a pinned version | A wrapper on `==2.2.0`: it reuses baking, augmentation and export, and calibrates by livekit-wakeword's method on our pools. A fork if an upgrade moves them |
 | Tier | Standard · micro | Standard: a Pi runs ONNX. Micro is for an ESP32, later |
@@ -346,7 +346,7 @@ model = "felix"        # or the path to a model felix-wakeword wrote
 
 - Household recordings in training: once everyone consents, per [0016](../adr/0016-wake-words-baked-and-rated-per-word.md).
 - Rating, baking or training from the dashboard, on the hub.
-- A sound on a wake, waking while Felix talks: need echo cancellation.
+- Waking while Felix talks: needs echo cancellation.
 - Several words, or a word per user.
 - Telling household voices apart.
 - Words Silero's Russian voices can't say: need another rating voice.

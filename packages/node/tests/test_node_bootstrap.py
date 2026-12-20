@@ -168,16 +168,22 @@ def started(
     link: Link | None = None,
     flags: Sequence[str] = (),
     wakers: list[Waker | None] | None = None,
+    sounded: list[bool] | None = None,
 ) -> tuple[int, Link, list[Listener]]:
-    """Runs `felix-node` until the user presses Ctrl-D, at once."""
+    """Runs `felix-node` until the user presses Ctrl-D, at once; notes each talk's waker and
+    whether it sounds, if asked."""
     link = link or Link()
     listeners: list[Listener] = []
 
-    async def talk(_: object, listener: Listener, *__: object, waker: Waker | None) -> None:
+    async def talk(
+        _: object, listener: Listener, *__: object, waker: Waker | None, sounds: bool
+    ) -> None:
         logging.getLogger("felix_node.test").debug("talking")
         listeners.append(listener)
         if wakers is not None:
             wakers.append(waker)
+        if sounded is not None:
+            sounded.append(sounds)
 
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: list(plugins))
     monkeypatch.setattr(bootstrap, "HubLink", link)
@@ -202,10 +208,13 @@ def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
 ) -> None:
     (home / "felix").mkdir()
     (home / "felix" / "node.toml").write_text(
-        '[node]\nname = "kitchen"\n[voice]\npause = 0.8\n[plugins.silero]\nthreshold = 0.7\n',
+        '[node]\nname = "kitchen"\n[voice]\npause = 0.8\nsounds = false\n'
+        "[plugins.silero]\nthreshold = 0.7\n",
         "utf-8",
     )
-    code, link, [listener] = started(monkeypatch, silero(), gladia(), livekit())
+    sounded: list[bool] = []
+    code, link, [listener] = started(monkeypatch, silero(), gladia(), livekit(), sounded=sounded)
+    assert sounded == [False]
     assert code == 0
     assert link.find() is None, "no hub runs on this machine yet"
     local = HubKey(url="ws://127.0.0.1:8765", token="local")

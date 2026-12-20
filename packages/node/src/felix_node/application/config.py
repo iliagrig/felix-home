@@ -39,6 +39,9 @@ class VoiceConfig(BaseModel, extra="forbid", frozen=True):
         le=5,  # rejects milliseconds such as 500
         description="Seconds without speech that end a spoken phrase",
     )
+    sounds: bool = Field(
+        default=True, description="A sound as Felix starts listening, and one as it stops"
+    )
 
 
 class NodeTables(BaseModel, extra="forbid", frozen=True):
