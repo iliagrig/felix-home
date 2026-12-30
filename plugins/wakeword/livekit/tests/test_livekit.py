@@ -55,6 +55,11 @@ def test_felix_wakes_it_and_fenix_doesnt(size: int) -> None:
     assert woke(felix(), clip("fenix"), size) is None
 
 
+def test_the_model_runs_on_one_thread() -> None:
+    """The mic is always open: a pool of threads would spin between its chunks."""
+    assert felix()._session.get_session_options().intra_op_num_threads == 1
+
+
 def test_silence_doesnt() -> None:
     assert woke(felix(), bytes(SAMPLE_RATE * 3)) is None
 
