@@ -6,7 +6,7 @@ from typing import Final
 
 import numpy as np
 from livekit.wakeword.model import FRAME_SAMPLES, WARMUP_FRAMES, session_options
-from onnxruntime import InferenceSession
+from onnxruntime import InferenceSession, SessionOptions
 from pydantic import BaseModel, Field
 
 from felix_sdk import Plugin, WakeWord, WakeWordDetector, Woke
@@ -49,8 +49,13 @@ class LiveKit:
     def __init__(self, config: LiveKitConfig) -> None:
         model = _model(config.model)
         about = _about(model)
+        options = SessionOptions()
+        # More threads would spin between chunks: most of a core, day and night, for no speed.
+        options.intra_op_num_threads = 1
         self._session = InferenceSession(
-            str(model), providers=["CPUExecutionProvider"], sess_options=session_options()
+            str(model),
+            providers=["CPUExecutionProvider"],
+            sess_options=session_options(options),
         )
         if self._session.get_modelmeta().custom_metadata_map.get("format") != FORMAT:
             raise ValueError(f"{model} isn't a {FORMAT} model")
